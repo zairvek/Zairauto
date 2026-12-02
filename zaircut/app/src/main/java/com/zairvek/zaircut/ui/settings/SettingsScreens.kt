@@ -146,7 +146,7 @@ fun StorageScreen() = SubScreen(t("Almacenamiento", "Storage")) {
     Text(t("Espacio libre: ", "Free space: ") + ExportMath.humanBytes(free), Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
     Text(t("Proyectos y sus derivados: ", "Projects and derivatives: ") + ExportMath.humanBytes(sizes["projects"] ?: 0), Modifier.padding(horizontal = 16.dp))
     Text(t("Caché (miniaturas, ondas, exportación temporal): ", "Cache (thumbnails, waveforms, temp export): ") + ExportMath.humanBytes(sizes["cache"] ?: 0), Modifier.padding(horizontal = 16.dp))
-    Button(onClick = { scope.launch { withContext(Dispatchers.IO) { c.thumbnails.clearDisk(); c.waveforms.clearDisk(); java.io.File(ctx.cacheDir, "export").deleteRecursively(); java.io.File(ctx.cacheDir, "engine").deleteRecursively() }; msg = Tr.t("Caché vaciada (los proyectos no se tocan)", "Cache cleared (projects untouched)"); refresh() } }, Modifier.padding(16.dp)) { Text(t("Vaciar caché", "Clear cache")) }
+    Button(onClick = { scope.launch { withContext(Dispatchers.IO) { c.thumbnails.clearDisk(); c.waveforms.clearDisk(); java.io.File(ctx.cacheDir, "export").deleteRecursively(); java.io.File(ctx.cacheDir, "engine").deleteRecursively() }; msg = Tr.t("Caché vaciada (los proyectos no se tocan)", "Cache cleared (projects untouched)"); refresh() } }, modifier = Modifier.padding(16.dp)) { Text(t("Vaciar caché", "Clear cache")) }
     Hint(t("Vaciar la caché nunca borra proyectos, grabaciones ni resultados de IA: esos viven en la carpeta de cada proyecto.", "Clearing cache never deletes projects, recordings or AI results: those live in each project's folder."))
     SectionTitle(t("Modelos descargados", "Downloaded models"))
     Text(t("Reconocimiento de voz (Vosk): ", "Speech recognition (Vosk): ") + ExportMath.humanBytes(sizes["models"] ?: 0), Modifier.padding(horizontal = 16.dp))
@@ -158,7 +158,7 @@ fun StorageScreen() = SubScreen(t("Almacenamiento", "Storage")) {
         }
     }
     Text(t("Traducción (ML Kit): ", "Translation (ML Kit): ") + translations.joinToString().ifEmpty { "—" }, Modifier.padding(horizontal = 16.dp))
-    translations.filter { it != "en" }.forEach { l -> TextButton(onClick = { scope.launch { runCatching { TranslatorAi.deleteModel(l) }; refresh() } }, Modifier.padding(horizontal = 8.dp)) { Text(t("Eliminar modelo ", "Delete model ") + l) } }
+    translations.filter { it != "en" }.forEach { l -> TextButton(onClick = { scope.launch { runCatching { TranslatorAi.deleteModel(l) }; refresh() } }, modifier = Modifier.padding(horizontal = 8.dp)) { Text(t("Eliminar modelo ", "Delete model ") + l) } }
     SectionTitle(t("Recursos", "Resources"))
     Text(t("Biblioteca (música, sonidos, fuentes, LUT, IA): ", "Library (music, sounds, fonts, LUT, AI): ") + ExportMath.humanBytes(sizes["library"] ?: 0), Modifier.padding(horizontal = 16.dp))
     Hint(t("Gestiona cada recurso en la pestaña Recursos.", "Manage each resource in the Library tab."))
@@ -177,7 +177,7 @@ fun ProvidersScreen() = SubScreen(t("Servicios de IA", "AI services")) {
     SectionTitle(t("Servicio intermedio propio", "Own intermediate service"))
     OutlinedTextField(proxy, { proxy = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), label = { Text("URL (https://…)") }, singleLine = true)
     KeyField(Provider.PROXY, t("Token de acceso (opcional)", "Access token (optional)"), refresh) { refresh++ }
-    Button(onClick = { scope.launch { c.settings.update { it.copy(proxyUrl = proxy.trim()) } } }, Modifier.padding(16.dp)) { Text(t("Guardar URL", "Save URL")) }
+    Button(onClick = { scope.launch { c.settings.update { it.copy(proxyUrl = proxy.trim()) } } }, modifier = Modifier.padding(16.dp)) { Text(t("Guardar URL", "Save URL")) }
     for (p in listOf(Provider.GEMINI, Provider.ELEVENLABS, Provider.FAL)) {
         SectionTitle(p.label)
         KeyField(p, t("Clave personal", "Personal key"), refresh) { refresh++ }
@@ -288,5 +288,5 @@ fun AboutScreen() = SubScreen(t("Acerca de", "About")) {
     ).forEach { Text("• $it", Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) }
     SectionTitle(t("Privacidad", "Privacy"))
     Hint(t("No hay analítica ni anuncios. Nada sale del teléfono salvo que tú uses una función de nube, descargues un modelo o una copia WebDAV. Los permisos de cámara, micrófono y archivos se piden solo al usarlos.", "No analytics or ads. Nothing leaves the phone unless you use a cloud feature, download a model or a WebDAV backup. Camera, microphone and file permissions are requested only when used."))
-    OutlinedButton(onClick = { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))) }, Modifier.padding(16.dp)) { Text(t("Permisos de la app", "App permissions")) }
+    OutlinedButton(onClick = { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))) }, modifier = Modifier.padding(16.dp)) { Text(t("Permisos de la app", "App permissions")) }
 }

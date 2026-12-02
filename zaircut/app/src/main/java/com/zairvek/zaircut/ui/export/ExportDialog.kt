@@ -113,7 +113,7 @@ fun ExportDialog(p: Project, vm: EditorViewModel, onDismiss: () -> Unit) {
                         if (prog != null) LinearProgressIndicator(progress = { prog }, Modifier.fillMaxWidth().padding(16.dp)) else LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
                         (s as? ExportState.Running)?.etaMs?.let { Text(t("Tiempo restante estimado: ", "Estimated time left: ") + TimeFormat.short(it * 1000), Modifier.padding(horizontal = 16.dp)) }
                         Hint(t("Puedes salir de la app: la exportación sigue en segundo plano con una notificación.", "You can leave the app: export continues in the background with a notification."))
-                        OutlinedButton(onClick = { ExportManager.cancel() }, Modifier.padding(16.dp)) { Text(t("Cancelar exportación", "Cancel export")) }
+                        OutlinedButton(onClick = { ExportManager.cancel() }, modifier = Modifier.padding(16.dp)) { Text(t("Cancelar exportación", "Cancel export")) }
                         return@Column
                     }
                     is ExportState.Done -> {
@@ -125,14 +125,14 @@ fun ExportDialog(p: Project, vm: EditorViewModel, onDismiss: () -> Unit) {
                             Button(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(s.uri, ctx.contentResolver.getType(s.uri) ?: "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }) { Text(t("Ver resultado", "View result")) }
                             OutlinedButton(onClick = { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(ctx.contentResolver.getType(s.uri) ?: "video/mp4").putExtra(Intent.EXTRA_STREAM, s.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), Tr.t("Compartir", "Share"))) }) { Text(t("Compartir", "Share")) }
                         }
-                        TextButton(onClick = { ExportManager.reset(); onDismiss() }, Modifier.padding(8.dp)) { Text(t("Cerrar", "Close")) }
+                        TextButton(onClick = { ExportManager.reset(); onDismiss() }, modifier = Modifier.padding(8.dp)) { Text(t("Cerrar", "Close")) }
                         return@Column
                     }
                     is ExportState.Failed -> {
                         Text(s.message, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
                         Text(s.detail.take(400), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
                         Hint(t("Prueba el modo estable, una resolución menor o H.264.", "Try stable mode, a lower resolution or H.264."))
-                        TextButton(onClick = { ExportManager.reset() }, Modifier.padding(8.dp)) { Text(t("Volver", "Back")) }
+                        TextButton(onClick = { ExportManager.reset() }, modifier = Modifier.padding(8.dp)) { Text(t("Volver", "Back")) }
                         return@Column
                     }
                     is ExportState.Cancelled -> { Text(t("Exportación cancelada. El proyecto no ha cambiado.", "Export cancelled. The project is unchanged."), Modifier.padding(16.dp)); TextButton(onClick = { ExportManager.reset() }) { Text("OK") } }
@@ -170,8 +170,8 @@ fun ExportDialog(p: Project, vm: EditorViewModel, onDismiss: () -> Unit) {
                     val at = vm.position.value
                     ExportManager.start(ctx, pp, ExportRequest(kind, short, fps, codec, if (customBitrate) br else 0, 192_000, folder, name,
                         fromUs = if (kind == ExportKind.FRAME || kind == ExportKind.GIF) at else 0, toUs = if (kind == ExportKind.GIF) at + 15_000_000 else Long.MAX_VALUE, stableMode = stable))
-                }, Modifier.fillMaxWidth().padding(16.dp).height(56.dp)) { Text(t("Exportar", "Export"), style = MaterialTheme.typography.titleMedium) }
-                TextButton(onClick = { onDismiss() }, Modifier.padding(horizontal = 8.dp)) { Text(t("Cancelar", "Cancel")) }
+                }, modifier = Modifier.fillMaxWidth().padding(16.dp).height(56.dp)) { Text(t("Exportar", "Export"), style = MaterialTheme.typography.titleMedium) }
+                TextButton(onClick = { onDismiss() }, modifier = Modifier.padding(horizontal = 8.dp)) { Text(t("Cancelar", "Cancel")) }
                 @Suppress("UNUSED_VARIABLE") val unused = ExportSettings()
             }
         }

@@ -96,7 +96,7 @@ fun TemplatesTab() {
                 Text(t("Plantillas", "Templates"), style = MaterialTheme.typography.titleLarge)
                 Hint(t("Elige una plantilla, selecciona tus fotos y videos y ZairCut monta un proyecto editable (Instant Mode).", "Pick a template, select your photos and videos and ZairCut builds an editable project (Instant Mode)."))
                 ChoiceChips(listOf("all" to t("Todas", "All")) + ProjectTemplates.categories.map { (id, n) -> id to (if (lang == "en") n.second else n.first) } + listOf("mine" to t("Mis plantillas", "My templates")), cat, { cat = it })
-                Button(onClick = { nav.go(Route.AutoCut) }, Modifier.fillMaxWidth().padding(top = 8.dp)) { Text(t("Crear automáticamente con AI Auto Cut", "Create automatically with AI Auto Cut")) }
+                Button(onClick = { nav.go(Route.AutoCut) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text(t("Crear automáticamente con AI Auto Cut", "Create automatically with AI Auto Cut")) }
             }
         }
         val list = when (cat) { "all" -> all; "mine" -> user; else -> all.filter { it.category == cat } }
@@ -157,7 +157,7 @@ fun TemplateApplyScreen(templateId: String) {
             tp.slots.forEachIndexed { i, s -> Text("${i + 1}. ${TimeFormat.short(s.durationUs)}" + (s.transition?.let { " · $it" } ?: "") + (s.text?.let { " · \"$it\"" } ?: ""), style = MaterialTheme.typography.bodySmall) }
             Hint(t("Elige al menos ${tp.slots.size} medios para llenar todas las tomas (si eliges menos, se repiten). Se genera una música propia en el dispositivo; puedes cambiarla después.", "Pick at least ${tp.slots.size} items to fill all shots (fewer will repeat). An original track is generated on-device; you can change it later."))
             Spacer(Modifier.height(12.dp))
-            if (busy) CircularProgressIndicator() else Button(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, Modifier.fillMaxWidth().height(56.dp)) { Text(t("Elegir medios y crear", "Pick media and create")) }
+            if (busy) CircularProgressIndicator() else Button(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text(t("Elegir medios y crear", "Pick media and create")) }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }

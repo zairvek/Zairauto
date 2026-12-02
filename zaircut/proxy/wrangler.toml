@@ -1,0 +1,7 @@
+name = "zaircut-proxy"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[[r2_buckets]]
+binding = "JOBS"
+bucket_name = "zaircut-jobs"

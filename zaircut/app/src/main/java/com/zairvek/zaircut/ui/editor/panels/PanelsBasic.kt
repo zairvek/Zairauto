@@ -159,7 +159,7 @@ fun basicPanel(vm: EditorViewModel, id: String): Boolean {
         "repeat" -> c?.let { c0 ->
             var n by remember { mutableStateOf(2f) }
             LiveSlider(t("Repeticiones", "Repetitions"), n, 1f..10f, format = { "${it.toInt()}" }, onLive = { n = it }) { n = it }
-            Button(onClick = { vm.edit(Tr.t("Repetir", "Repeat")) { pr -> TimelineOps.repeat(pr, c0.id, n.toInt()) }; vm.panel.value = null }, Modifier.padding(16.dp)) { Text(t("Repetir ${n.toInt()} veces", "Repeat ${n.toInt()} times")) }
+            Button(onClick = { vm.edit(Tr.t("Repetir", "Repeat")) { pr -> TimelineOps.repeat(pr, c0.id, n.toInt()) }; vm.panel.value = null }, modifier = Modifier.padding(16.dp)) { Text(t("Repetir ${n.toInt()} veces", "Repeat ${n.toInt()} times")) }
         }
         "delete_range" -> c?.let { DeleteRangePanel(vm, it) }
         else -> return false
@@ -273,7 +273,7 @@ private fun TransformPanel(vm: EditorViewModel, c: Clip) {
         SectionTitle(t("Encaje en el lienzo", "Fit to canvas"))
         ChoiceChips(listOf(FitMode.FIT to t("Encajar", "Fit"), FitMode.FILL to t("Rellenar", "Fill")), c.visual.fit, { f -> vm.updateClip(Tr.t("Encaje", "Fit"), c.id) { it.copy(visual = it.visual.copy(fit = f)) } })
     }
-    TextButton(onClick = { vm.updateClip(Tr.t("Restablecer", "Reset"), c.id) { it.copy(visual = it.visual.copy(transform = com.zairvek.zaircut.core.model.Transform(scale = if (vm.selectedClip?.first?.type?.name == "OVERLAY") 0.5f else 1f))) } }, Modifier.padding(horizontal = 8.dp)) { Text(t("Restablecer transformación", "Reset transform")) }
+    TextButton(onClick = { vm.updateClip(Tr.t("Restablecer", "Reset"), c.id) { it.copy(visual = it.visual.copy(transform = com.zairvek.zaircut.core.model.Transform(scale = if (vm.selectedClip?.first?.type?.name == "OVERLAY") 0.5f else 1f))) } }, modifier = Modifier.padding(horizontal = 8.dp)) { Text(t("Restablecer transformación", "Reset transform")) }
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -436,7 +436,7 @@ private fun ChromaPanel(vm: EditorViewModel, c: Clip) {
         }
     }
     Hint(t("Para elegir otro color, usa el cuentagotas: toca \"Tomar del cursor\" con el fondo visible en la vista previa.", "To pick another color use the eyedropper: tap \"Sample at playhead\" with the background visible."))
-    TextButton(onClick = { sampleKeyColor(vm, c) }, Modifier.padding(horizontal = 8.dp)) { Text(t("Tomar del cursor (esquina superior izquierda)", "Sample at playhead (top-left corner)")) }
+    TextButton(onClick = { sampleKeyColor(vm, c) }, modifier = Modifier.padding(horizontal = 8.dp)) { Text(t("Tomar del cursor (esquina superior izquierda)", "Sample at playhead (top-left corner)")) }
     LiveSlider(t("Intensidad", "Strength"), ch.strength, 0f..1f, 0.35f, format = ::pct, onLive = { v -> vm.liveClip(c.id) { it.copy(visual = it.visual.copy(chroma = it.visual.chroma?.copy(strength = v))) } }) { vm.commit(Tr.t("Chroma", "Chroma")) }
     LiveSlider(t("Suavizado", "Softness"), ch.softness, 0f..1f, 0.1f, format = ::pct, onLive = { v -> vm.liveClip(c.id) { it.copy(visual = it.visual.copy(chroma = it.visual.chroma?.copy(softness = v))) } }) { vm.commit(Tr.t("Chroma", "Chroma")) }
     LiveSlider(t("Quitar reflejo de color", "Spill removal"), ch.spill, 0f..1f, 0.5f, format = ::pct, onLive = { v -> vm.liveClip(c.id) { it.copy(visual = it.visual.copy(chroma = it.visual.chroma?.copy(spill = v))) } }) { vm.commit(Tr.t("Chroma", "Chroma")) }
@@ -631,7 +631,7 @@ private fun EffectsPanel(vm: EditorViewModel, c: Clip) {
         ToggleRow(t("Activo", "Enabled"), e.enabled, { v -> vm.updateClip(Tr.t("Efecto", "Effect"), c.id) { it.copy(visual = it.visual.copy(effects = it.visual.effects.map { x -> if (x.id == e.id) x.copy(enabled = v) else x })) } })
         LiveSlider(t("Intensidad", "Intensity"), e.intensity, 0f..1f, 0.5f, format = ::pct, onLive = { v -> vm.liveClip(c.id) { it.copy(visual = it.visual.copy(effects = it.visual.effects.map { x -> if (x.id == e.id) x.copy(intensity = v) else x })) } }) { vm.commit(Tr.t("Efecto", "Effect")) }
         if (def?.animated == true) LiveSlider(t("Velocidad", "Speed"), e.params["speed"] ?: 0.5f, 0f..1f, 0.5f, format = ::pct, onLive = { v -> vm.liveClip(c.id) { it.copy(visual = it.visual.copy(effects = it.visual.effects.map { x -> if (x.id == e.id) x.copy(params = x.params + ("speed" to v)) else x })) } }) { vm.commit(Tr.t("Efecto", "Effect")) }
-        TextButton(onClick = { vm.updateClip(Tr.t("Quitar efecto", "Remove effect"), c.id) { it.copy(visual = it.visual.copy(effects = it.visual.effects.filter { x -> x.id != e.id })) } }, Modifier.padding(horizontal = 8.dp)) { Text(t("Quitar", "Remove")) }
+        TextButton(onClick = { vm.updateClip(Tr.t("Quitar efecto", "Remove effect"), c.id) { it.copy(visual = it.visual.copy(effects = it.visual.effects.filter { x -> x.id != e.id })) } }, modifier = Modifier.padding(horizontal = 8.dp)) { Text(t("Quitar", "Remove")) }
     }
 }
 
@@ -738,7 +738,7 @@ private fun TextStylePanel(vm: EditorViewModel, c: Clip) {
     LiveSlider(t("Ancho máximo", "Max width"), st.maxWidth, 0.2f..1f, 0.85f, format = ::pct, onLive = { v -> live { it.copy(maxWidth = v) } }) { vm.commit(label) }
     ChoiceChips(listOf(ZAlign.LEFT to t("Izquierda", "Left"), ZAlign.CENTER to t("Centro", "Center"), ZAlign.RIGHT to t("Derecha", "Right")), st.align, { a -> set { it.copy(align = a) } })
     c.text?.let { tc -> if (tc.captionMode != com.zairvek.zaircut.core.model.CaptionMode.STATIC || tc.words.any { it.highlight }) ColorRow(t("Color de resaltado", "Highlight color"), tc.highlightColor, { v -> vm.updateClip(Tr.t("Resaltado", "Highlight"), c.id) { it.copy(text = it.text?.copy(highlightColor = v)) } }, allowTransparent = false) }
-    TextButton(onClick = { val s = st; vm.edit(Tr.t("Estilo a todos", "Style to all")) { p -> p.tracks.flatMap { it.clips }.filter { it.kind == ClipKind.TEXT && it.text?.captionTrackId == c.text?.captionTrackId }.fold(p) { acc, cl -> TimelineOps.updateClip(acc, cl.id) { x -> x.copy(text = x.text?.copy(style = s)) } } } }, Modifier.padding(horizontal = 8.dp)) {
+    TextButton(onClick = { val s = st; vm.edit(Tr.t("Estilo a todos", "Style to all")) { p -> p.tracks.flatMap { it.clips }.filter { it.kind == ClipKind.TEXT && it.text?.captionTrackId == c.text?.captionTrackId }.fold(p) { acc, cl -> TimelineOps.updateClip(acc, cl.id) { x -> x.copy(text = x.text?.copy(style = s)) } } } }, modifier = Modifier.padding(horizontal = 8.dp)) {
         Text(if (c.text?.captionTrackId != null) t("Aplicar a todos los subtítulos", "Apply to all captions") else t("Aplicar a textos sin grupo", "Apply to ungrouped texts"))
     }
 }
@@ -769,7 +769,7 @@ private fun CanvasPanel(vm: EditorViewModel) {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { vm.edit(Tr.t("Fondo", "Background")) { pr -> TimelineOps.addMedia(pr, listOf(a)).copy(canvas = pr.canvas.copy(background = pr.canvas.background.copy(imageMediaId = a.id))) } }
                 }
             }
-            OutlinedButton(onClick = { pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.padding(horizontal = 16.dp)) { Text(t("Elegir imagen", "Pick image")) }
+            OutlinedButton(onClick = { pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.padding(horizontal = 16.dp)) { Text(t("Elegir imagen", "Pick image")) }
         }
     }
     Hint(t("El fondo se ve donde la pista principal no cubre el lienzo (por ejemplo, un video horizontal en formato 9:16).", "The background shows where the main track doesn't cover the canvas (e.g., a landscape video in 9:16)."))
@@ -824,7 +824,7 @@ private fun CoverPanel(vm: EditorViewModel) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { vm.edit(Tr.t("Portada", "Cover")) { pr -> TimelineOps.addMedia(pr, listOf(a)).copy(cover = pr.cover.copy(imageMediaId = a.id)) }; vm.save(true) }
         }
     }
-    OutlinedButton(onClick = { pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.padding(16.dp)) { Text(t("Elegir una imagen", "Pick an image")) }
+    OutlinedButton(onClick = { pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.padding(16.dp)) { Text(t("Elegir una imagen", "Pick an image")) }
     ToggleRow(t("Mostrar la portada al inicio del video", "Show cover at the start of the video"), p.cover.embedAsFirstFrame, { v ->
         vm.edit(Tr.t("Portada", "Cover")) { pr ->
             var np = pr.copy(cover = pr.cover.copy(embedAsFirstFrame = v))
@@ -848,14 +848,14 @@ private fun WatermarkPanel(vm: EditorViewModel) {
     ToggleRow(t("Usar marca propia", "Use own watermark"), wm.enabled, { v -> vm.edit(Tr.t("Marca", "Watermark")) { it.copy(watermark = wm.copy(enabled = v)) } })
     var text by remember { mutableStateOf(wm.text ?: "") }
     OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().padding(16.dp), label = { Text(t("Texto (opcional)", "Text (optional)")) }, singleLine = true)
-    TextButton(onClick = { vm.edit(Tr.t("Marca", "Watermark")) { it.copy(watermark = wm.copy(text = text.ifBlank { null })) } }, Modifier.padding(horizontal = 8.dp)) { Text(t("Aplicar texto", "Apply text")) }
+    TextButton(onClick = { vm.edit(Tr.t("Marca", "Watermark")) { it.copy(watermark = wm.copy(text = text.ifBlank { null })) } }, modifier = Modifier.padding(horizontal = 8.dp)) { Text(t("Aplicar texto", "Apply text")) }
     val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.runTask(Tr.t("Importando", "Importing"), false) { _ ->
             val a = vm.container.importer.import(uri)
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { vm.edit(Tr.t("Marca", "Watermark")) { pr -> TimelineOps.addMedia(pr, listOf(a)).copy(watermark = (pr.watermark ?: WatermarkSettings()).copy(imageMediaId = a.id, enabled = true)) } }
         }
     }
-    OutlinedButton(onClick = { pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.padding(horizontal = 16.dp)) { Text(t("Usar un logotipo (PNG)", "Use a logo (PNG)")) }
+    OutlinedButton(onClick = { pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.padding(horizontal = 16.dp)) { Text(t("Usar un logotipo (PNG)", "Use a logo (PNG)")) }
     ChoiceChips(WatermarkPosition.entries.map { it to when (it) { WatermarkPosition.TOP_LEFT -> t("Arriba izq.", "Top left"); WatermarkPosition.TOP_RIGHT -> t("Arriba der.", "Top right"); WatermarkPosition.BOTTOM_LEFT -> t("Abajo izq.", "Bottom left"); WatermarkPosition.BOTTOM_RIGHT -> t("Abajo der.", "Bottom right") } }, wm.position, { v -> vm.edit(Tr.t("Marca", "Watermark")) { it.copy(watermark = wm.copy(position = v)) } })
     LiveSlider(t("Opacidad", "Opacity"), wm.opacity, 0.1f..1f, 0.7f, format = ::pct, onLive = { v -> vm.live { it.copy(watermark = (it.watermark ?: wm).copy(opacity = v)) } }) { vm.commit(Tr.t("Marca", "Watermark")) }
     LiveSlider(t("Tamaño", "Size"), wm.size, 0.04f..0.4f, 0.12f, format = ::pct, onLive = { v -> vm.live { it.copy(watermark = (it.watermark ?: wm).copy(size = v)) } }) { vm.commit(Tr.t("Marca", "Watermark")) }
@@ -899,7 +899,7 @@ private fun TemplateSavePanel(vm: EditorViewModel) {
     val lang = LocalLang.current
     OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().padding(16.dp), label = { Text(t("Nombre de la plantilla", "Template name")) })
     ChoiceChips(ProjectTemplates.categories.map { (id, n) -> id to (if (lang == "en") n.second else n.first) }, cat, { cat = it })
-    Button(onClick = { vm.container.library.saveTemplate(ProjectTemplates.fromProject(vm.current, name, cat)); vm.message.value = Tr.t("Plantilla guardada en Plantillas → Mis plantillas", "Template saved in Templates → My templates"); vm.panel.value = null }, Modifier.padding(16.dp)) { Text(t("Guardar plantilla", "Save template")) }
+    Button(onClick = { vm.container.library.saveTemplate(ProjectTemplates.fromProject(vm.current, name, cat)); vm.message.value = Tr.t("Plantilla guardada en Plantillas → Mis plantillas", "Template saved in Templates → My templates"); vm.panel.value = null }, modifier = Modifier.padding(16.dp)) { Text(t("Guardar plantilla", "Save template")) }
     Hint(t("Se guardan el ritmo de cortes, transiciones, filtro, textos y formato; no tus videos.", "Cut rhythm, transitions, filter, texts and format are saved; not your videos."))
 }
 
@@ -961,7 +961,7 @@ private fun DurationPanel(vm: EditorViewModel, c: Clip) {
     if (c.kind == ClipKind.IMAGE || c.kind == ClipKind.TEXT || c.kind == ClipKind.STICKER) {
         TextButton(onClick = { secs.replace(',', '.').toDoubleOrNull()?.let { s ->
             val ids = vm.current.tracks.flatMap { it.clips }.filter { it.kind == c.kind }.map { it.id }
-            vm.edit(Tr.t("Duración en lote", "Batch duration")) { TimelineOps.setDurationBatch(it, ids, (s * 1e6).toLong()) } } }, Modifier.padding(horizontal = 8.dp)) { Text(t("Aplicar a todos los elementos de este tipo", "Apply to every item of this type")) }
+            vm.edit(Tr.t("Duración en lote", "Batch duration")) { TimelineOps.setDurationBatch(it, ids, (s * 1e6).toLong()) } } }, modifier = Modifier.padding(horizontal = 8.dp)) { Text(t("Aplicar a todos los elementos de este tipo", "Apply to every item of this type")) }
     }
     Hint(t("En videos y audios, alargar está limitado por el material original; para estirar usa Velocidad.", "For video and audio, lengthening is limited by the source; to stretch use Speed."))
 }
@@ -974,6 +974,6 @@ private fun DeleteRangePanel(vm: EditorViewModel, c: Clip) {
     Hint(t("Marca el tramo a eliminar dentro del clip. El resto se une sin hueco.", "Mark the part to remove inside the clip. The rest joins without a gap."))
     LiveSlider(t("Desde", "From"), a, 0f..1f, format = { TimeFormat.short((it * c.durationUs).toLong()) }, onLive = { a = it; vm.seek(c.startUs + (it * c.durationUs).toLong(), true) }) { a = it }
     LiveSlider(t("Hasta", "To"), b, 0f..1f, format = { TimeFormat.short((it * c.durationUs).toLong()) }, onLive = { b = it; vm.seek(c.startUs + (it * c.durationUs).toLong(), true) }) { b = it }
-    Button(onClick = { val s = minOf(a, b); val e = maxOf(a, b); vm.edit(Tr.t("Quitar tramo", "Remove part")) { TimelineOps.deleteRange(it, c.id, c.startUs + (s * c.durationUs).toLong(), c.startUs + (e * c.durationUs).toLong()) }; vm.panel.value = null }, Modifier.padding(16.dp)) { Text(t("Eliminar tramo", "Remove part")) }
+    Button(onClick = { val s = minOf(a, b); val e = maxOf(a, b); vm.edit(Tr.t("Quitar tramo", "Remove part")) { TimelineOps.deleteRange(it, c.id, c.startUs + (s * c.durationUs).toLong(), c.startUs + (e * c.durationUs).toLong()) }; vm.panel.value = null }, modifier = Modifier.padding(16.dp)) { Text(t("Eliminar tramo", "Remove part")) }
 }
 

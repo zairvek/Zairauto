@@ -205,7 +205,7 @@ fun CameraScreen(projectId: String?) {
                             }
                         }
                     } else { recording?.stop(); recording = null }
-                }, Modifier.size(84.dp).background(Color.White, CircleShape)) {
+                }, modifier = Modifier.size(84.dp).background(Color.White, CircleShape)) {
                     Icon(if (!video) Icons.Filled.PhotoCamera else if (recording != null) Icons.Filled.Stop else Icons.Filled.FiberManualRecord, t("Capturar", "Capture"), Modifier.size(48.dp), tint = if (video) Color.Red else Color.Black)
                 }
                 Button(enabled = captured.isNotEmpty() && recording == null, onClick = {

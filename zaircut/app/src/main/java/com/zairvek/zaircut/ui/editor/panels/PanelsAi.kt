@@ -139,7 +139,7 @@ private fun ModelGate(vm: EditorViewModel, lang: String, speakers: Boolean): Boo
             needed.forEachIndexed { i, m -> SpeechModels.download(ctx, m) { p, d -> prog((i + p) / needed.size, d) } }
             withContext(Dispatchers.Main) { refresh++ }
         }
-    }, Modifier.padding(16.dp)) { Text(t("Descargar (requiere internet)", "Download (requires internet)")) }
+    }, modifier = Modifier.padding(16.dp)) { Text(t("Descargar (requiere internet)", "Download (requires internet)")) }
     return false
 }
 
@@ -188,7 +188,7 @@ private fun CaptionsPanel(vm: EditorViewModel, only: Clip?) {
             val emojis = if (em) EmojiSuggester.suggest(all.map { it.text }).associateBy { it.wordIndex } else emptyMap()
             withContext(Dispatchers.Main) { insertCaptions(vm, cues, tpl, hl, all.map { it.text }, emojis) }
         }
-    }, Modifier.padding(16.dp)) { Text(if (only != null) t("Transcribir este clip", "Transcribe this clip") else t("Generar subtítulos del proyecto", "Generate project captions")) }
+    }, modifier = Modifier.padding(16.dp)) { Text(if (only != null) t("Transcribir este clip", "Transcribe this clip") else t("Generar subtítulos del proyecto", "Generate project captions")) }
     SectionTitle(t("Archivos de subtítulos", "Subtitle files"))
     SubtitleFilesRow(vm, template)
     Hint(t("Corregir un subtítulo cambia solo el texto. Para regenerar la voz, usa IA → Edit Speech.", "Fixing a caption changes only the text. To regenerate the voice, use AI → Edit Speech."))
@@ -305,7 +305,7 @@ private fun EmojiPanel(vm: EditorViewModel, c: Clip) {
                 visual = VisualProps(transform = Transform(x = (c.visual.transform.x + 0.3f).coerceAtMost(0.9f), y = (c.visual.transform.y - 0.1f).coerceAtLeast(0.1f))), animation = com.zairvek.zaircut.core.model.AnimationSet(com.zairvek.zaircut.core.model.AnimationRef("in_pop", 300_000)))).first }
         }
         vm.panel.value = null
-    }, Modifier.padding(16.dp)) { Text(t("Insertar emojis", "Insert emojis")) }
+    }, modifier = Modifier.padding(16.dp)) { Text(t("Insertar emojis", "Insert emojis")) }
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -361,8 +361,8 @@ private fun BeatsPanel(vm: EditorViewModel) {
     }
     val beats = p.markers.filter { it.kind == MarkerKind.BEAT }
     Text(t("Marcadores: ", "Markers: ") + beats.size, Modifier.padding(16.dp, 8.dp))
-    Button(enabled = beats.isNotEmpty(), onClick = { vm.edit(Tr.t("Cortes al ritmo", "Cuts to beat")) { pr -> AutoCut.snapCutsToBeats(pr, beats.map { it.timeUs }) } }, Modifier.padding(horizontal = 16.dp)) { Text(t("Ajustar cortes al ritmo (AI Beats)", "Snap cuts to the beat (AI Beats)")) }
-    TextButton(onClick = { vm.edit(Tr.t("Quitar marcadores", "Clear markers")) { it.copy(markers = it.markers.filter { m -> m.kind != MarkerKind.BEAT }) } }, Modifier.padding(horizontal = 8.dp)) { Text(t("Borrar todos los marcadores", "Clear all markers")) }
+    Button(enabled = beats.isNotEmpty(), onClick = { vm.edit(Tr.t("Cortes al ritmo", "Cuts to beat")) { pr -> AutoCut.snapCutsToBeats(pr, beats.map { it.timeUs }) } }, modifier = Modifier.padding(horizontal = 16.dp)) { Text(t("Ajustar cortes al ritmo (AI Beats)", "Snap cuts to the beat (AI Beats)")) }
+    TextButton(onClick = { vm.edit(Tr.t("Quitar marcadores", "Clear markers")) { it.copy(markers = it.markers.filter { m -> m.kind != MarkerKind.BEAT }) } }, modifier = Modifier.padding(horizontal = 8.dp)) { Text(t("Borrar todos los marcadores", "Clear all markers")) }
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -403,7 +403,7 @@ private fun RetouchPanel(vm: EditorViewModel, c: Clip) {
                 if (track.frames.isEmpty()) error(Tr.t("No se detectó ningún rostro", "No face detected"))
                 withContext(Dispatchers.Main) { vm.updateClip(Tr.t("Retoque", "Retouch"), c.id) { it.copy(visual = it.visual.copy(retouch = (it.visual.retouch ?: RetouchSettings()).copy(faceTrackPath = vm.files.rel(f), smoothSkin = 0.4f))) } }
             }
-        }, Modifier.padding(16.dp)) { Text(t("Detectar rostro", "Detect face")) }
+        }, modifier = Modifier.padding(16.dp)) { Text(t("Detectar rostro", "Detect face")) }
         return
     }
     ToggleRow(t("Retoque activo", "Retouch on"), r.enabled, { v -> vm.updateClip(Tr.t("Retoque", "Retouch"), c.id) { it.copy(visual = it.visual.copy(retouch = it.visual.retouch?.copy(enabled = v))) } })
@@ -513,7 +513,7 @@ private fun TrackingPanel(vm: EditorViewModel, c: Clip) {
                     val f = File(vm.files.derived, "track_mosaic_${c.id}.json"); DerivedJson.writeTrack(f, data)
                     withContext(Dispatchers.Main) { vm.updateClip(Tr.t("Mosaico con seguimiento", "Tracked mosaic"), c.id) { it.copy(visual = it.visual.copy(mosaic = it.visual.mosaic.mapIndexed { i, r -> if (i == 0) r.copy(tracking = TrackingBinding(vm.files.rel(f), c.id), width = b.width(), height = b.height()) else r })) } }
                 }
-            }, Modifier.padding(16.dp)) { Text(t("Seguir con el mosaico", "Track with the mosaic")) }
+            }, modifier = Modifier.padding(16.dp)) { Text(t("Seguir con el mosaico", "Track with the mosaic")) }
         }
     }
 }
@@ -558,7 +558,7 @@ private fun AiCameraPanel(vm: EditorViewModel, c: Clip) {
             val k = LocalAi(vm.getApplication(), vm.resolver).aiCamera(a, c, p.canvas.aspect, m, z, f, hl, prog)
             withContext(Dispatchers.Main) { vm.updateClip("AI Camera", c.id) { it.copy(visual = it.visual.copy(fit = com.zairvek.zaircut.core.model.FitMode.FIT, keyframes = it.visual.keyframes.copy(x = k.x, y = k.y, scale = k.scale))) } }
         }
-    }, Modifier.padding(16.dp)) { Text(t("Aplicar AI Camera", "Apply AI Camera")) }
+    }, modifier = Modifier.padding(16.dp)) { Text(t("Aplicar AI Camera", "Apply AI Camera")) }
     Hint(t("Para quitarlo, borra los keyframes de posición y escala en Keyframes.", "To remove it, clear position and scale keyframes in Keyframes."))
 }
 
@@ -579,7 +579,7 @@ private fun ReversePanel(vm: EditorViewModel, c: Clip) {
             val ra = vm.container.importer.importFile(f, MediaOrigin.DERIVED, vm.files).copy(derivedFrom = a.id, derivation = "reverse", durationUs = a.durationUs)
             withContext(Dispatchers.Main) { vm.edit(Tr.t("Invertir", "Reverse")) { TimelineOps.setReversed(it, c.id, true, ra) } }
         }
-    }, Modifier.padding(16.dp)) { Text(t("Invertir clip", "Reverse clip")) }
+    }, modifier = Modifier.padding(16.dp)) { Text(t("Invertir clip", "Reverse clip")) }
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -673,7 +673,7 @@ private fun EnhancerPanel(vm: EditorViewModel, c: Clip) {
             val d = com.zairvek.zaircut.core.color.ColorMath.autoCorrect(px)
             withContext(Dispatchers.Main) { vm.updateClip("AI Enhancer", c.id) { it.copy(visual = it.visual.copy(color = it.visual.color.copy(auto = d, autoAmount = 1f, sharpen = maxOf(it.visual.color.sharpen, 0.35f), vibrance = maxOf(it.visual.color.vibrance, 0.15f)))) } }
         }
-    }, Modifier.padding(horizontal = 16.dp)) { Text(t("Mejorar", "Enhance")) }
+    }, modifier = Modifier.padding(horizontal = 16.dp)) { Text(t("Mejorar", "Enhance")) }
     SectionTitle(t("Interpolación de movimiento (local)", "Motion interpolation (local)"))
     Hint(t("Duplica los fotogramas por segundo del tramo (p. ej. 30 → 60) generando fotogramas intermedios por flujo óptico de bloques. Lento en clips largos; se limita a 1280 px.", "Doubles the frame rate of the span (e.g. 30 → 60) by generating in-between frames with block optical flow. Slow on long clips; limited to 1280 px."))
     Button(onClick = {
@@ -684,11 +684,11 @@ private fun EnhancerPanel(vm: EditorViewModel, c: Clip) {
             val ra = vm.container.importer.importFile(f, MediaOrigin.DERIVED, vm.files).copy(derivedFrom = a.id, derivation = "interpolate")
             withContext(Dispatchers.Main) { vm.edit(Tr.t("Interpolación", "Interpolation")) { p -> TimelineOps.updateClip(TimelineOps.addMedia(p, listOf(ra)), c.id) { it.copy(source = com.zairvek.zaircut.core.model.SourceRange(ra.id, 0, ra.durationUs)) } } }
         }
-    }, Modifier.padding(horizontal = 16.dp)) { Text(t("Interpolar a doble FPS", "Interpolate to double FPS")) }
+    }, modifier = Modifier.padding(horizontal = 16.dp)) { Text(t("Interpolar a doble FPS", "Interpolate to double FPS")) }
     SectionTitle(t("Aumento de resolución con IA (nube)", "AI upscaling (cloud)"))
     Hint(t("Requiere un proveedor configurado (fal.ai o servicio propio). Se mostrará el costo antes de enviar el clip.", "Requires a configured provider (fal.ai or own service). The cost is shown before sending the clip."))
     val nav = LocalNav.current
-    OutlinedButton(onClick = { vm.save(true); nav.go(Route.AiTool("upscale", vm.current.id)) }, Modifier.padding(horizontal = 16.dp)) { Text(t("Abrir", "Open")) }
+    OutlinedButton(onClick = { vm.save(true); nav.go(Route.AiTool("upscale", vm.current.id)) }, modifier = Modifier.padding(horizontal = 16.dp)) { Text(t("Abrir", "Open")) }
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)

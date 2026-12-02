@@ -243,14 +243,14 @@ private fun ProjectsTab(snack: SnackbarHostState) {
             Column {
                 Text("ZairCut", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.height(10.dp))
-                Button(onClick = { newName = Tr.t("Proyecto ", "Project ") + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date()); showNew = true }, Modifier.fillMaxWidth().height(64.dp), shape = RoundedCornerShape(16.dp)) {
+                Button(onClick = { newName = Tr.t("Proyecto ", "Project ") + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date()); showNew = true }, modifier = Modifier.fillMaxWidth().height(64.dp), shape = RoundedCornerShape(16.dp)) {
                     Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text(t("Nuevo proyecto", "New project"), style = MaterialTheme.typography.titleMedium)
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { nav.go(Route.Camera(null)) }, Modifier.weight(1f)) { Icon(Icons.Filled.CameraAlt, null); Spacer(Modifier.width(6.dp)); Text(t("Cámara", "Camera")) }
-                    OutlinedButton(onClick = { nav.go(Route.AutoCut) }, Modifier.weight(1f)) { Icon(Icons.Filled.AutoAwesome, null); Spacer(Modifier.width(6.dp)); Text(t("Auto Cut", "Auto Cut")) }
-                    OutlinedButton(onClick = { pickPackage.launch(arrayOf("application/zip", "application/octet-stream")) }, Modifier.weight(1f)) { Icon(Icons.Filled.Restore, null); Spacer(Modifier.width(6.dp)); Text(t("Abrir paquete", "Open package"), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    OutlinedButton(onClick = { nav.go(Route.Camera(null)) }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.CameraAlt, null); Spacer(Modifier.width(6.dp)); Text(t("Cámara", "Camera")) }
+                    OutlinedButton(onClick = { nav.go(Route.AutoCut) }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.AutoAwesome, null); Spacer(Modifier.width(6.dp)); Text(t("Auto Cut", "Auto Cut")) }
+                    OutlinedButton(onClick = { pickPackage.launch(arrayOf("application/zip", "application/octet-stream")) }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.Restore, null); Spacer(Modifier.width(6.dp)); Text(t("Abrir paquete", "Open package"), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(t("Proyectos recientes", "Recent projects"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))

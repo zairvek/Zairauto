@@ -178,7 +178,7 @@ fun EditorScreen(projectId: String, preferAutosave: Boolean) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("${TimeFormat.short(position)} / ${TimeFormat.short(p.durationUs)}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
                     IconButton(onClick = { vm.seek(max(0, position - 1_000_000L / p.canvas.fps)) }) { Icon(Icons.Filled.SkipPrevious, t("Fotograma anterior", "Previous frame")) }
-                    IconButton(onClick = { vm.preview.toggle() }, Modifier.size(56.dp)) { Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) t("Pausa", "Pause") else t("Reproducir", "Play"), Modifier.size(40.dp)) }
+                    IconButton(onClick = { vm.preview.toggle() }, modifier = Modifier.size(56.dp)) { Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) t("Pausa", "Pause") else t("Reproducir", "Play"), Modifier.size(40.dp)) }
                     IconButton(onClick = { vm.seek(min(p.durationUs, position + 1_000_000L / p.canvas.fps)) }) { Icon(Icons.Filled.SkipNext, t("Fotograma siguiente", "Next frame")) }
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
                         val sel = vm.selectedClip

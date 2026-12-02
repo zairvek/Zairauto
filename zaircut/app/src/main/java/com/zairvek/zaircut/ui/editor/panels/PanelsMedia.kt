@@ -91,7 +91,7 @@ fun mediaPanel(vm: EditorViewModel, id: String): Boolean {
         }
         "replace" -> ReplacePanel(vm)
         "voiceover" -> VoiceOverPanel(vm)
-        "camera_hint" -> { val nav = LocalNav.current; Button(onClick = { vm.save(true); nav.go(Route.Camera(vm.current.id)) }, Modifier.padding(16.dp)) { Text(t("Abrir cámara", "Open camera")) }; Hint(t("Lo que grabes se añadirá al final de la pista principal.", "Recordings are added at the end of the main track.")) }
+        "camera_hint" -> { val nav = LocalNav.current; Button(onClick = { vm.save(true); nav.go(Route.Camera(vm.current.id)) }, modifier = Modifier.padding(16.dp)) { Text(t("Abrir cámara", "Open camera")) }; Hint(t("Lo que grabes se añadirá al final de la pista principal.", "Recordings are added at the end of the main track.")) }
         else -> return false
     }
     return true
@@ -136,7 +136,7 @@ private fun AudioPanel(vm: EditorViewModel) {
         }
         "import" -> {
             val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) { vm.importInto(uris, "audio", AudioRole.MUSIC); vm.panel.value = null } }
-            Button(onClick = { files.launch(arrayOf("audio/*", "video/*")) }, Modifier.padding(16.dp)) { Text(t("Elegir música o sonido", "Pick music or sound")) }
+            Button(onClick = { files.launch(arrayOf("audio/*", "video/*")) }, modifier = Modifier.padding(16.dp)) { Text(t("Elegir música o sonido", "Pick music or sound")) }
             Hint(t("Usa solo audio que tengas derecho a utilizar. Si eliges un video, se usa su audio.", "Use only audio you are entitled to use. If you pick a video, its audio is used."))
         }
         "music" -> MusicGenPanel(vm)
@@ -168,7 +168,7 @@ fun MusicGenPanel(vm: EditorViewModel) {
             }
             withContext(Dispatchers.Main) { vm.message.value = Tr.t("Música guardada en Biblioteca. Toca una pista para añadirla.", "Music saved in Library. Tap a track to add it.") }
         }
-    }, Modifier.padding(16.dp)) { Text(t("Generar", "Generate")) }
+    }, modifier = Modifier.padding(16.dp)) { Text(t("Generar", "Generate")) }
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -290,7 +290,7 @@ private fun ReplacePanel(vm: EditorViewModel) {
             withContext(Dispatchers.Main) { vm.edit(Tr.t("Reemplazar", "Replace")) { TimelineOps.replaceMedia(it, sel.second.id, a) }; vm.panel.value = null }
         }
     }
-    Button(onClick = { launcher.launch(arrayOf(if (sel.second.kind.name == "AUDIO") "audio/*" else "video/*", if (sel.second.kind.name == "AUDIO") "audio/*" else "image/*")) }, Modifier.padding(16.dp)) { Text(t("Elegir el nuevo archivo", "Pick the new file")) }
+    Button(onClick = { launcher.launch(arrayOf(if (sel.second.kind.name == "AUDIO") "audio/*" else "video/*", if (sel.second.kind.name == "AUDIO") "audio/*" else "image/*")) }, modifier = Modifier.padding(16.dp)) { Text(t("Elegir el nuevo archivo", "Pick the new file")) }
     Hint(t("Se conservan posición, efectos, filtros, máscaras y animaciones. Si el nuevo material es más corto, el clip se acorta.", "Position, effects, filters, masks and animations are kept. If the new media is shorter, the clip is shortened."))
 }
 
@@ -312,7 +312,7 @@ private fun VoiceOverPanel(vm: EditorViewModel) {
     }
     DisposableEffect(Unit) { onDispose { recorder?.let { runCatching { it.stop() }; it.release() } } }
     Hint(t("La grabación empieza en la posición del cursor y suena el video mientras grabas para que puedas sincronizar.", "Recording starts at the playhead and the video plays while you record so you can sync."))
-    if (!granted) { Button(onClick = { perm.launch(Manifest.permission.RECORD_AUDIO) }, Modifier.padding(16.dp)) { Text(t("Permitir micrófono", "Allow microphone")) }; return }
+    if (!granted) { Button(onClick = { perm.launch(Manifest.permission.RECORD_AUDIO) }, modifier = Modifier.padding(16.dp)) { Text(t("Permitir micrófono", "Allow microphone")) }; return }
     LinearProgressIndicator(progress = { level }, Modifier.fillMaxWidth().padding(16.dp).height(10.dp))
     Text(TimeFormat.short(elapsed), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleLarge)
     Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -166,7 +166,7 @@ fun AiToolScreen(toolId: String, projectId: String?) {
                 "product_ad" -> ProductAdTool()
                 "captions", "beats", "cutout", "remover", "enhancer", "ai_camera" -> {
                     Hint(t("Esta herramienta se usa dentro del editor: abre un proyecto, selecciona un clip y búscala en la barra de herramientas (o con la lupa).", "This tool is used inside the editor: open a project, select a clip and find it in the toolbar (or with the search icon)."))
-                    Button(onClick = { nav.home(0) }, Modifier.padding(16.dp)) { Text(t("Ir a mis proyectos", "Go to my projects")) }
+                    Button(onClick = { nav.home(0) }, modifier = Modifier.padding(16.dp)) { Text(t("Ir a mis proyectos", "Go to my projects")) }
                 }
                 else -> m?.remote?.let { RemoteTool(it, toolId, projectId) }
             }
@@ -203,7 +203,7 @@ private fun RemoteTool(op: RemoteOp, toolId: String, projectId: String?) {
     if (providers.isEmpty()) {
         Text(t("No hay ningún proveedor configurado para esta función.", "No provider is configured for this feature."), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
         Hint(t("Proveedores posibles: ", "Possible providers: ") + op.providers.joinToString { it.label } + ". " + op.costEs)
-        Button(onClick = { nav.go(Route.Providers) }, Modifier.padding(16.dp)) { Text(t("Configurar servicios de IA", "Set up AI services")) }
+        Button(onClick = { nav.go(Route.Providers) }, modifier = Modifier.padding(16.dp)) { Text(t("Configurar servicios de IA", "Set up AI services")) }
         return
     }
     ChoiceChips(providers.map { it to it.label }, provider, { provider = it; model = defaultModel(op, it) })
@@ -214,7 +214,7 @@ private fun RemoteTool(op: RemoteOp, toolId: String, projectId: String?) {
     if (op != RemoteOp.UPSCALE) OutlinedTextField(prompt, { prompt = it }, Modifier.fillMaxWidth().padding(16.dp), label = { Text(t("Descripción (prompt)", "Description (prompt)")) }, minLines = 3)
     if (op == RemoteOp.IMAGE_TO_VIDEO) ChoiceChips(listOf("inspiration" to t("Inspiración", "Inspiration"), "blend" to t("Mezcla", "Blend"), "transform" to t("Transformación", "Transformation"), "portrait" to t("Retrato", "Portrait")), mode, { mode = it })
     if (needsImage || needsVideo) {
-        OutlinedButton(onClick = { pickImage.launch(PickVisualMediaRequest(if (needsVideo) ActivityResultContracts.PickVisualMedia.VideoOnly else ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.padding(horizontal = 16.dp)) { Text(if (input == null) t("Elegir archivo", "Pick file") else t("Archivo elegido ✓", "File chosen ✓")) }
+        OutlinedButton(onClick = { pickImage.launch(PickVisualMediaRequest(if (needsVideo) ActivityResultContracts.PickVisualMedia.VideoOnly else ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.padding(horizontal = 16.dp)) { Text(if (input == null) t("Elegir archivo", "Pick file") else t("Archivo elegido ✓", "File chosen ✓")) }
     }
     if (op == RemoteOp.TEXT_TO_VIDEO || op == RemoteOp.IMAGE_TO_VIDEO) ChoiceChips(listOf("9:16" to "9:16", "16:9" to "16:9", "1:1" to "1:1"), aspect, { aspect = it })
     if (op == RemoteOp.TEXT_TO_VIDEO || op == RemoteOp.IMAGE_TO_VIDEO || op == RemoteOp.MUSIC || op == RemoteOp.SOUND_EFFECT)
@@ -273,10 +273,10 @@ fun ResultView(f: File, projectId: String?, label: String, kind: String) {
     } else if (f.extension in setOf("mp3", "wav", "m4a")) {
         val player = remember { MediaPlayer() }
         DisposableEffect(f) { onDispose { player.release() } }
-        OutlinedButton(onClick = { runCatching { player.reset(); player.setDataSource(f.path); player.prepare(); player.start() } }, Modifier.padding(16.dp)) { Text(t("Escuchar", "Listen")) }
+        OutlinedButton(onClick = { runCatching { player.reset(); player.setDataSource(f.path); player.prepare(); player.start() } }, modifier = Modifier.padding(16.dp)) { Text(t("Escuchar", "Listen")) }
     }
     Text(t("Guardado en Recursos. El original no se modifica.", "Saved to Library. The original is not modified."), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
-    if (projectId != null) Button(onClick = { PendingInserts.add(PendingInserts.Item(projectId, f, kind, label, MediaOrigin.AI_REMOTE, "Generado por IA remota")); nav.back() }, Modifier.padding(16.dp)) { Text(t("Insertar en el proyecto", "Insert into project")) }
+    if (projectId != null) Button(onClick = { PendingInserts.add(PendingInserts.Item(projectId, f, kind, label, MediaOrigin.AI_REMOTE, "Generado por IA remota")); nav.back() }, modifier = Modifier.padding(16.dp)) { Text(t("Insertar en el proyecto", "Insert into project")) }
 }
 
 @Composable
@@ -320,7 +320,7 @@ private fun VoiceCloneTool() {
             status = runCatching { remote.elevenCloneVoice(name, samples.toList(), "Creada con ZairCut por su titular"); voices = remote.remoteAssets().filter { it.kind == "voice" }; Tr.t("Perfil creado", "Profile created") }.getOrElse { it.message }
             samples.forEach { it.delete() }; samples.clear()
         }
-    }, Modifier.padding(16.dp)) { Text(t("Crear voz", "Create voice")) }
+    }, modifier = Modifier.padding(16.dp)) { Text(t("Crear voz", "Create voice")) }
     status?.let { Text(it, Modifier.padding(horizontal = 16.dp)) }
     SectionTitle(t("Mis voces", "My voices"))
     voices.forEach { v ->
@@ -391,7 +391,7 @@ private fun EditSpeechTool(projectId: String?) {
                 nav.back()
             } catch (e: Exception) { status = e.message } finally { tts.shutdown() }
         }
-    }, Modifier.padding(16.dp)) { Text(t("Regenerar voz", "Regenerate voice")) }
+    }, modifier = Modifier.padding(16.dp)) { Text(t("Regenerar voz", "Regenerate voice")) }
     status?.let { Text(it, Modifier.padding(horizontal = 16.dp)) }
 }
 
@@ -405,7 +405,7 @@ private fun StoryTool(projectId: String?) {
     val scenes = remember { mutableStateListOf<String>() }
     var status by remember { mutableStateOf<String?>(null) }
     OutlinedTextField(story, { story = it }, Modifier.fillMaxWidth().padding(16.dp), label = { Text(t("Argumento", "Story")) }, minLines = 5)
-    OutlinedButton(onClick = { scenes.clear(); scenes += story.split(Regex("(?<=[.!?])\\s+|\\n+")).map { it.trim() }.filter { it.length > 3 }.take(12) }, Modifier.padding(horizontal = 16.dp)) { Text(t("Dividir en escenas", "Split into scenes")) }
+    OutlinedButton(onClick = { scenes.clear(); scenes += story.split(Regex("(?<=[.!?])\\s+|\\n+")).map { it.trim() }.filter { it.length > 3 }.take(12) }, modifier = Modifier.padding(horizontal = 16.dp)) { Text(t("Dividir en escenas", "Split into scenes")) }
     scenes.forEachIndexed { i, s ->
         var tx by remember(i, s) { mutableStateOf(s) }
         OutlinedTextField(tx, { tx = it; scenes[i] = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), label = { Text(t("Escena ", "Scene ") + (i + 1)) })
@@ -418,7 +418,7 @@ private fun StoryTool(projectId: String?) {
                 val p = withContext(Dispatchers.IO) { StoryBuilder.build(container, scenes.toList()) }
                 nav.replace(Route.Editor(p))
             }
-        }, Modifier.padding(16.dp)) { Text(t("Crear guion gráfico", "Create storyboard")) }
+        }, modifier = Modifier.padding(16.dp)) { Text(t("Crear guion gráfico", "Create storyboard")) }
     }
     status?.let { Text(it, Modifier.padding(16.dp)) }
 }
@@ -469,7 +469,7 @@ private fun ProductAdTool() {
     }
     ChoiceChips(ProjectTemplates.builtIn.filter { it.category == "ads" }.map { it.id to it.nameEs }, tpl, { tpl = it })
     Hint(t("Elige 1 a 5 imágenes del producto. Se crea un proyecto editable con textos de marketing que puedes cambiar. Para animar la foto con IA, usa después Imagen a video.", "Pick 1 to 5 product images. An editable project with marketing texts is created. To animate the photo with AI, use Image to video afterwards."))
-    Button(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.padding(16.dp)) { Text(t("Elegir imágenes y crear", "Pick images and create")) }
+    Button(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.padding(16.dp)) { Text(t("Elegir imágenes y crear", "Pick images and create")) }
 }
 
 /** AI Auto Cut / Reel Maker con storyboard revisable. */
@@ -497,7 +497,7 @@ fun AutoCutScreen() {
     Scaffold(topBar = { TopAppBar(title = { Text("AI Auto Cut") }, navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } }) }) { pad ->
         Column(Modifier.padding(pad).verticalScroll(rememberScrollState())) {
             Hint(t("Analiza tus clips en el teléfono (nitidez, movimiento, rostros, audio y cambios de plano), elige los mejores momentos y los monta al ritmo de una música propia. Revisas el storyboard antes de crear el proyecto.", "Analyzes your clips on the phone (sharpness, motion, faces, audio and shot changes), picks the best moments and cuts them to the beat of an original track. You review the storyboard before creating the project."))
-            Button(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, Modifier.padding(16.dp)) { Text(t("Elegir clips (${assets.size})", "Pick clips (${assets.size})")) }
+            Button(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, modifier = Modifier.padding(16.dp)) { Text(t("Elegir clips (${assets.size})", "Pick clips (${assets.size})")) }
             SectionTitle(t("Formato", "Format")); ChoiceChips(listOf("9:16", "16:9", "1:1", "4:5").map { it to it }, aspect, { aspect = it })
             SectionTitle(t("Ambiente", "Mood")); ChoiceChips(AutoCut.Mood.entries.map { it to it.name.lowercase().replaceFirstChar { c -> c.uppercase() } }, mood, { mood = it })
             SectionTitle(t("Foco", "Focus")); ChoiceChips(listOf(AutoCut.Focus.BALANCED to t("Equilibrado", "Balanced"), AutoCut.Focus.PEOPLE to t("Personas", "People"), AutoCut.Focus.ACTION to t("Acción", "Action"), AutoCut.Focus.SCENERY to t("Paisaje", "Scenery"), AutoCut.Focus.SPEECH to t("Habla", "Speech")), focus, { focus = it })
@@ -518,8 +518,8 @@ fun AutoCutScreen() {
                     } catch (e: CancellationException) { } catch (e: Exception) { progress = e.message; return@launch }
                     progress = null
                 }
-            }, Modifier.padding(16.dp)) { Text(t("Analizar y proponer", "Analyze and propose")) }
-            progress?.let { Text(it, Modifier.padding(horizontal = 16.dp)); LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)); OutlinedButton(onClick = { job?.cancel(); progress = null }, Modifier.padding(horizontal = 16.dp)) { Text(t("Cancelar", "Cancel")) } }
+            }, modifier = Modifier.padding(16.dp)) { Text(t("Analizar y proponer", "Analyze and propose")) }
+            progress?.let { Text(it, Modifier.padding(horizontal = 16.dp)); LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)); OutlinedButton(onClick = { job?.cancel(); progress = null }, modifier = Modifier.padding(horizontal = 16.dp)) { Text(t("Cancelar", "Cancel")) } }
             board?.let { b ->
                 SectionTitle(t("Storyboard (${b.shots.size} tomas, ${TimeFormat.short(b.durationUs)})", "Storyboard (${b.shots.size} shots, ${TimeFormat.short(b.durationUs)})"))
                 b.shots.forEachIndexed { i, s ->
@@ -553,7 +553,7 @@ fun AutoCutScreen() {
                         progress = null
                         nav.replace(Route.Editor(id))
                     }
-                }, Modifier.fillMaxWidth().padding(16.dp).height(56.dp)) { Text(t("Crear proyecto editable", "Create editable project")) }
+                }, modifier = Modifier.fillMaxWidth().padding(16.dp).height(56.dp)) { Text(t("Crear proyecto editable", "Create editable project")) }
             }
             Spacer(Modifier.height(40.dp))
         }

@@ -116,3 +116,96 @@ jobs:
             --target "$GITHUB_SHA" --prerelease \
             --title "ZairCut (compilación de pruebas)" \
             --notes "APK de **pruebas** (no es una versión estable). Tipo: release sin ofuscar, firmada con: ${SIGNING_KIND}. Compilado desde ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Instrucciones: zaircut/docs/INSTALACION.md"
+
+  emulator-tests:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Habilitar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Generar medios de prueba (ffmpeg, espeak-ng)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng > /dev/null
+          mkdir -p zaircut/build/testmedia && cd zaircut/build/testmedia
+          ffmpeg -v error -y -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=frequency=440:sample_rate=44100 -t 4 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest landscape.mp4
+          ffmpeg -v error -y -f lavfi -i testsrc=size=640x360:rate=30 -f lavfi -i sine=frequency=660:sample_rate=44100 -t 3 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest tmp_rot.mp4
+          ffmpeg -v error -y -display_rotation 90 -i tmp_rot.mp4 -c copy portrait_rot.mp4 && rm tmp_rot.mp4
+          ffmpeg -v error -y -f lavfi -i testsrc2=size=640x360:rate=60 -f lavfi -i sine=frequency=880:sample_rate=48000 -t 3 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest sixty.mp4
+          ffmpeg -v error -y -f lavfi -i color=c=0x00FF00:s=640x360:r=30 -f lavfi -i color=c=red:s=120x120:r=30 -filter_complex "[0][1]overlay=x='t*150':y=120" -t 3 -c:v libx264 -pix_fmt yuv420p green.mp4
+          ffmpeg -v error -y -f lavfi -i testsrc2=size=1080x1080 -frames:v 1 photo.jpg
+          ffmpeg -v error -y -f lavfi -i "aevalsrc='0.8*sin(2*PI*120*t)*exp(-60*mod(t-0.3\,0.5))*gte(t\,0.3)':s=44100:d=10" -c:a aac music.m4a
+          espeak-ng -v es -s 140 -w voice_es.wav "hola mundo esto es una prueba de subtitulos automaticos en el editor"
+          ffmpeg -v error -y -i voice_es.wav -f lavfi -i anoisesrc=color=pink:amplitude=0.05:sample_rate=22050 -filter_complex amix=inputs=2:duration=first noisy.wav
+          for f in *; do echo "$f: $(ffprobe -v error -show_entries format=duration -of csv=p=0 $f) s"; done
+
+      - name: Pruebas instrumentadas en emulador (API 34)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 8000M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          working-directory: zaircut
+          script: |
+            adb shell mkdir -p /data/local/tmp/zc
+            adb push build/testmedia/. /data/local/tmp/zc/
+            ./gradlew :app:connectedDebugAndroidTest --stacktrace || touch build/TESTS_FAILED
+            mkdir -p build/evidence
+            adb pull /sdcard/Download/zaircut-report.json build/evidence/ || true
+            adb pull /sdcard/Movies/ZairCut build/evidence/movies || true
+            adb pull /sdcard/Pictures/ZairCut build/evidence/pictures || true
+            adb pull /sdcard/Music/ZairCut build/evidence/music || true
+            adb logcat -d -t 3000 > build/evidence/logcat.txt || true
+
+      - name: Verificar exportaciones con ffprobe/ffmpeg (otro reproductor)
+        if: always()
+        working-directory: zaircut/build/evidence
+        run: |
+          echo "== Informe del dispositivo"; cat zaircut-report.json || true
+          for f in $(find . -name "*.mp4" -o -name "*.m4a" -o -name "*.gif" -o -name "*.png" | sort); do
+            echo "== $f"
+            ffprobe -v error -show_entries format=duration,size:stream=codec_type,codec_name,width,height,r_frame_rate,sample_rate,channels -of compact "$f"
+            if ffmpeg -v error -i "$f" -f null - ; then echo "DECODIFICACION_COMPLETA_OK"; else echo "DECODIFICACION_CON_ERRORES"; fi
+            case "$f" in *.mp4) ffmpeg -v error -y -ss 1 -i "$f" -frames:v 1 "${f%.mp4}_1s.png" || true;; esac
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zaircut-evidencias-emulador
+          path: |
+            zaircut/build/evidence
+            zaircut/app/build/outputs/androidTest-results
+            zaircut/app/build/reports/androidTests
+
+      - name: Resultado
+        if: always()
+        working-directory: zaircut
+        run: |
+          for x in app/build/outputs/androidTest-results/connected/debug/*.xml app/build/outputs/androidTest-results/connected/*.xml; do [ -f "$x" ] && python3 - "$x" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          t = ET.parse(sys.argv[1]).getroot()
+          for tc in t.iter('testcase'):
+              st = 'FALLO' if tc.find('failure') is not None else ('OMITIDA' if tc.find('skipped') is not None else 'OK')
+              print(f"{st:8} {tc.get('name')} ({tc.get('time')} s)")
+              f = tc.find('failure')
+              if f is not None: print('   ', (f.get('message') or f.text or '')[:600])
+          PY
+          done
+          if [ -f build/TESTS_FAILED ]; then echo "Hay pruebas fallidas"; exit 1; fi
