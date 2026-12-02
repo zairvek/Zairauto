@@ -5,6 +5,8 @@ import android.content.pm.PackageManager
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToLog
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -40,9 +42,16 @@ class PermissionTest {
         rule.waitUntil(15_000) { rule.onAllNodes(exact("Cámara", "Camera")).fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodes(exact("Cámara", "Camera")).onFirst().performClick()
         val dev = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val denyRes = Pattern.compile("com\\.(google\\.)?android\\.permissioncontroller:id/permission_deny.*")
+        if (!dev.wait(Until.hasObject(By.res(denyRes)), 6_000)) {
+            // diagnóstico: qué hay en pantalla; segundo intento de pulsar con UiAutomator
+            android.util.Log.i("zaircut-test", "Sin diálogo tras pulsar Cámara; paquete en primer plano: ${dev.currentPackageName}")
+            runCatching { rule.onRoot().printToLog("zaircut-test") }
+            dev.findObject(By.text(Pattern.compile("C[áa]mara|Camera")))?.click()
+        }
         var dialogs = 0
         repeat(2) {
-            dev.wait(Until.findObject(By.res(Pattern.compile("com\\.(google\\.)?android\\.permissioncontroller:id/permission_deny.*"))), 8_000)?.let { it.click(); dialogs++ }
+            dev.wait(Until.findObject(By.res(denyRes)), 8_000)?.let { it.click(); dialogs++ }
         }
         assertTrue("No apareció el diálogo de permisos del sistema", dialogs >= 1)
         assertEquals(PackageManager.PERMISSION_DENIED, ctx.checkSelfPermission(Manifest.permission.CAMERA))

@@ -524,7 +524,11 @@ class EngineDeviceTest {
         d.put("media3_1_imagen_grafo_multiple", playCount(c1))
         d.put("media3_2_imagenes", playCount(androidx.media3.transformer.Composition.Builder(listOf(rawSeq(rawImage(0xFF0000FF, 3000, pres)), rawSeq(rawImage(0xFFFF0000, 3000, pres)))).build()))
         val land = importAll("landscape.mp4").first()
-        val vid = androidx.media3.transformer.EditedMediaItem.Builder(androidx.media3.common.MediaItem.fromUri(MediaResolver(ctx, ProjectFiles(ctx, "diag")).uriFor(land))).build()
+        val vid = androidx.media3.transformer.EditedMediaItem.Builder(androidx.media3.common.MediaItem.fromUri(MediaResolver(ctx, ProjectFiles(ctx, "diag")).uriFor(land))).setDurationUs(land.durationUs).build()
+        // Media3 sola con el efecto de clip de ZairCut en lugar de Presentation
+        fun zcFx(argb: Long, main: Boolean) = listOf<androidx.media3.common.Effect>(com.zairvek.zaircut.engine.gl.ClipRenderEffect(com.zairvek.zaircut.engine.gl.ClipRenderSpec(640, 360,
+            clip = com.zairvek.zaircut.core.model.Clip("diag$argb", ClipKind.IMAGE, 0, 3_000_000), isMain = main)))
+        d.put("media3_2_imagenes_efecto_zaircut", playCount(androidx.media3.transformer.Composition.Builder(listOf(rawSeq(rawImage(0xFFFF0000, 3000, zcFx(0xFFFF0000, false))), rawSeq(rawImage(0xFF0000FF, 3000, zcFx(0xFF0000FF, true))))).build()))
         d.put("media3_video", playCount(androidx.media3.transformer.Composition.Builder(listOf(androidx.media3.transformer.EditedMediaItemSequence.Builder(setOf(androidx.media3.common.C.TRACK_TYPE_VIDEO, androidx.media3.common.C.TRACK_TYPE_AUDIO)).addItem(vid).build())).build()))
         fun zc(p: Project): androidx.media3.transformer.Composition {
             val f = com.zairvek.zaircut.engine.CompositionFactory(ctx, MediaResolver(ctx, ProjectFiles(ctx, p.id)))

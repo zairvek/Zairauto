@@ -298,7 +298,8 @@ class CompositionFactory(private val context: Context, private val resolver: Med
             silent = track.muted || c.audio.muted || replaced,
         ))
         videoFx += ClipRenderEffect(spec)
-        return EditedMediaItem.Builder(item).setEffects(Effects(audioProcs, videoFx))
+        // CompositionPlayer exige la duración del archivo original (aplica él mismo el recorte y la velocidad)
+        return EditedMediaItem.Builder(item).setDurationUs(max(playAsset.durationUs, b).coerceAtLeast(1)).setEffects(Effects(audioProcs, videoFx))
             .apply { if (!c.speed.isIdentity) setSpeed(androidx.media3.common.SpeedParameters(speedProvider(c), c.speed.preservePitch)).setFrameRate(fps) }
             .build()
     }
@@ -341,7 +342,7 @@ class CompositionFactory(private val context: Context, private val resolver: Med
             if (kotlin.math.abs(pitchRatio - 1f) > 0.001f) procs += SonicAudioProcessor().apply { setPitch(pitchRatio) }
             procs += ClipAudioProcessor(ClipAudioParams(c.audio, c.startUs, c.durationUs, if (t.muted) 0f else t.volume, prep.normalizeGains[c.id] ?: 1f,
                 if (roleOf(c, t) == AudioRole.MUSIC) prep.ducking else null, t.muted || c.audio.muted))
-            b.addItem(EditedMediaItem.Builder(item).setRemoveVideo(true).setEffects(Effects(procs, emptyList()))
+            b.addItem(EditedMediaItem.Builder(item).setDurationUs(max(src.durationUs, e).coerceAtLeast(1)).setRemoveVideo(true).setEffects(Effects(procs, emptyList()))
                 .apply { if (!c.speed.isIdentity) setSpeed(androidx.media3.common.SpeedParameters(speedProvider(c), c.speed.preservePitch)) }
                 .build())
             cur = c.startUs + c.durationUs
