@@ -199,11 +199,12 @@ jobs:
         working-directory: zaircut/build/evidence
         run: |
           echo "== Informe del dispositivo"; cat zaircut-report.json || true
-          for f in $(find . -name "*.mp4" -o -name "*.m4a" -o -name "*.gif" -o -name "*.png" | sort); do
+          # nombres con espacios (p. ej. «Project 2026-12-02.mp4» exportado desde la interfaz): leer uno por línea
+          find . \( -name "*.mp4" -o -name "*.m4a" -o -name "*.gif" -o -name "*.png" \) -not -path "*/capturas/*" | sort | while IFS= read -r f; do
             echo "== $f"
-            ffprobe -v error -show_entries format=duration,size:stream=codec_type,codec_name,width,height,r_frame_rate,sample_rate,channels -of compact "$f"
-            if ffmpeg -v error -i "$f" -f null - ; then echo "DECODIFICACION_COMPLETA_OK"; else echo "DECODIFICACION_CON_ERRORES"; fi
-            case "$f" in *.mp4) ffmpeg -v error -y -ss 1 -i "$f" -frames:v 1 "${f%.mp4}_1s.png" || true;; esac
+            ffprobe -v error -show_entries format=duration,size:stream=codec_type,codec_name,width,height,r_frame_rate,sample_rate,channels -of compact "$f" < /dev/null
+            if ffmpeg -nostdin -v error -i "$f" -f null - ; then echo "DECODIFICACION_COMPLETA_OK"; else echo "DECODIFICACION_CON_ERRORES"; fi
+            case "$f" in *.mp4) ffmpeg -nostdin -v error -y -ss 1 -i "$f" -frames:v 1 "${f%.mp4}_1s.png" || true;; esac
           done
 
       - name: Publicar evidencias en la release
