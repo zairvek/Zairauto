@@ -104,6 +104,10 @@ object GlKit {
         GLES20.glEnableVertexAttribArray(posLoc)
         GLES20.glVertexAttribPointer(posLoc, 2, GLES20.GL_FLOAT, false, 0, q)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        // Con varias capas, Media3 comparte un único contexto GL entre todas las etapas:
+        // no dejar un puntero de vértices a memoria propia ni otra unidad de textura activa.
+        GLES20.glDisableVertexAttribArray(posLoc)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
     }
 
     /** Matriz 3x3 en orden por filas → orden por columnas para glUniformMatrix3fv. */
