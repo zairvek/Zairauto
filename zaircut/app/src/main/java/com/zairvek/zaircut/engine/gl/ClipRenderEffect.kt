@@ -335,6 +335,9 @@ class ClipRenderProgram(private val spec: ClipRenderSpec) : BaseGlShaderProgram(
                 GLES20.glUniform1f(u("uBrightEyes"), rt.brightenEyes)
                 GLES20.glUniform1f(u("uEnlarge"), rt.enlargeEyes)
                 GLES20.glUniform1f(u("uSlim"), rt.slimFace)
+                GLES20.glUniform1f(u("uNoseSlim"), rt.slimNose)
+                GLES20.glUniform1f(u("uMouthScale"), rt.mouthSize)
+                GLES20.glUniform1f(u("uBrowLift"), rt.eyebrowLift)
             }
         }
     }

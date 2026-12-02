@@ -88,6 +88,8 @@ jobs:
             $BT/apksigner verify --print-certs $f | head -4
             $BT/aapt2 dump badging $f | grep -E "package:|sdkVersion|targetSdk|native-code" 
           done
+          echo "== Mayores entradas de la APK de release"
+          unzip -l app/build/outputs/apk/release/app-release.apk | sort -k1 -n -r | head -25
 
       - name: Empaquetar proyecto
         run: |

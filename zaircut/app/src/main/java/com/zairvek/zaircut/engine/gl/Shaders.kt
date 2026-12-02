@@ -114,6 +114,9 @@ uniform float uWhiten;
 uniform float uBrightEyes;
 uniform float uEnlarge;
 uniform float uSlim;
+uniform float uNoseSlim;
+uniform float uMouthScale;
+uniform float uBrowLift;
 
 vec4 texAt(vec2 uvDown) { return texture2D(uTex, vec2(uvDown.x, 1.0 - uvDown.y)); }
 
@@ -359,6 +362,27 @@ void main() {
       float below = smoothstep(-0.2, 0.6, d.y);
       float w = (1.0 - smoothstep(0.6, 1.3, length(d))) * below;
       src.x = uFace.x + (src.x - uFace.x) * (1.0 + uSlim * 0.12 * w);
+    }
+    vec2 eyeMid = (uEyes.xy + uEyes.zw) * 0.5;
+    if (uNoseSlim != 0.0) {
+      vec2 noseC = mix(eyeMid, uMouth.xy, 0.55);
+      vec2 d = (src - noseC) / max(vec2(uFace.z * 0.16, uFace.w * 0.22), 0.001);
+      float w = 1.0 - smoothstep(0.4, 1.0, length(d));
+      src.x = noseC.x + (src.x - noseC.x) * (1.0 + uNoseSlim * 0.25 * w);
+    }
+    if (uMouthScale != 0.0) {
+      vec2 d = (src - uMouth.xy) / max(uMouth.zw * 0.9, 0.001);
+      float r = length(d);
+      if (r < 1.0) src = uMouth.xy + (src - uMouth.xy) * (1.0 - uMouthScale * 0.2 * (1.0 - r * r));
+    }
+    if (uBrowLift != 0.0) {
+      for (int e = 0; e < 2; e++) {
+        vec2 ec = e == 0 ? uEyes.xy : uEyes.zw;
+        vec2 browC = ec + vec2(0.0, -uFace.w * 0.12);
+        vec2 d = (src - browC) / max(vec2(uFace.z * 0.2, uFace.w * 0.1), 0.001);
+        float w = 1.0 - smoothstep(0.5, 1.0, length(d));
+        src.y += uBrowLift * uFace.w * 0.04 * w;
+      }
     }
   }
   // pixelado (efecto o transición)

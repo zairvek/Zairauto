@@ -1,16 +1,37 @@
 package com.zairvek.zaircut.ui
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.core.content.IntentCompat
+import com.zairvek.zaircut.ZairCutApp
 
 class MainActivity : ComponentActivity() {
+    private val nav: AppNav by lazy { AppNav() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { MaterialTheme { Text("ZairCut") } }
+        val container = (application as ZairCutApp).container
+        handleIntent(intent)
+        setContent { AppRoot(container, nav) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    /** Medios compartidos desde otras apps y paquetes de proyecto (.zcpkg). */
+    private fun handleIntent(i: Intent?) {
+        i ?: return
+        when (i.action) {
+            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)?.let { nav.incoming.value = listOf(it) }
+            Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, Uri::class.java)?.let { nav.incoming.value = it }
+            Intent.ACTION_VIEW -> i.data?.let { nav.incomingPackage.value = it }
+        }
     }
 }

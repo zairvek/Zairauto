@@ -159,6 +159,12 @@ class LkTracker(private val levels: Int = 3, private val win: Int = 7, private v
         return confidence > 0.3f
     }
 
+    /** Flujo de varios puntos entre dos fotogramas compartiendo las pirámides. */
+    fun flow(a: Gray, b: Gray, pts: List<FloatArray>): List<Pair<FloatArray, FloatArray>> {
+        val pa = pyramid(a); val pb = pyramid(b)
+        return pts.mapNotNull { p -> trackPoint(pa, pb, p[0], p[1])?.let { p to it } }
+    }
+
     private fun trackPoint(a: List<Gray>, b: List<Gray>, x: Float, y: Float): FloatArray? {
         var gx = 0f; var gy = 0f
         for (lvl in levels - 1 downTo 0) {
