@@ -73,6 +73,12 @@ class UiFlowTest {
         rule.onAllNodes(t.map { hasText(it) }.reduce { a, b -> a or b }).onFirst().performClick()
     }
 
+    /** Número de elementos elegidos en el selector de fotos, leído del botón «Añadir (n)». */
+    private fun pickerCount(): Int {
+        val t = (dev.findObject(By.res(Pattern.compile(".*:id/button_add"))) ?: dev.findObject(By.text(Pattern.compile("(?i)(add|añadir).*"))))?.text ?: return 0
+        return Regex("\\((\\d+)\\)").find(t)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    }
+
     /** Copia los medios de prueba a la galería para que aparezcan en el selector de fotos. */
     private fun putInGallery(name: String, mime: String, collection: android.net.Uri, dir: String) {
         val v = ContentValues().apply {
@@ -102,10 +108,20 @@ class UiFlowTest {
         log("Elementos de video en el selector: ${videos.size}; paquete: ${dev.currentPackageName}; descripciones: ${dev.findObjects(By.res(Pattern.compile(".*:id/icon_thumbnail"))).take(4).map { it.contentDescription }}")
         shot("21_selector_de_fotos")
         assertTrue("El selector de fotos no muestra los videos", videos.size >= 2)
-        // tocar por coordenadas: la lista se redibuja al elegir y los objetos anteriores caducan
+        // tocar por coordenadas: la lista se redibuja al elegir y los objetos anteriores caducan.
+        // Se comprueba en el botón «Añadir (n)» que cada toque eligió el video; si no, se repite.
         val spots = videos.take(2).map { it.visibleBounds }
-        for (b in spots) { dev.click(b.centerX(), b.centerY()); Thread.sleep(900) }
+        for ((i, b) in spots.withIndex()) {
+            for (attempt in 1..3) {
+                dismissSystemDialogs()
+                dev.click(b.centerX(), b.centerY()); Thread.sleep(1200)
+                val n = pickerCount()
+                log("Selector: toque ${i + 1}, intento $attempt, elegidos $n")
+                if (n >= i + 1) break
+            }
+        }
         shot("22_selector_dos_elegidos")
+        assertEquals("Videos elegidos en el selector", 2, pickerCount())
         val add = dev.findObject(By.res(Pattern.compile(".*:id/button_add"))) ?: dev.findObject(By.text(Pattern.compile("(?i)(add|añadir).*")))
         assertTrue("No aparece el botón Añadir del selector", add != null)
         runCatching { add!!.click() }
@@ -129,9 +145,17 @@ class UiFlowTest {
         // 4) dividir en el cursor (mover primero el cursor al centro del primer clip)
         val w = dev.displayWidth; val h = dev.displayHeight
         val timelineY = (h * 0.78).toInt() // centro de la pista principal
-        dev.swipe((w * 0.6).toInt(), timelineY, (w * 0.45).toInt(), timelineY, 25)
-        Thread.sleep(1500)
+        for (attempt in 1..3) {
+            // en el emulador a veces aparece encima «Pixel Launcher isn't responding» y se traga el gesto
+            dismissSystemDialogs()
+            dev.swipe((w * 0.6).toInt(), timelineY, (w * 0.45).toInt(), timelineY, 25)
+            Thread.sleep(1500)
+            val moved = !has("0:00.0")
+            log("Arrastre de la línea de tiempo, intento $attempt: cursor movido=$moved")
+            if (moved) break
+        }
         shot("26_tras_arrastrar_linea_de_tiempo")
+        assertTrue("El arrastre no movió el cursor", !has("0:00.0"))
         click("Dividir", "Split")
         Thread.sleep(1500)
         shot("27_tras_dividir")

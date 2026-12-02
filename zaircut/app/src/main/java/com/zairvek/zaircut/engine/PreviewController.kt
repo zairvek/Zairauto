@@ -62,7 +62,26 @@ class PreviewController(private val context: Context, private val scope: Corouti
         return p
     }
 
-    fun attach(view: SurfaceView) { surface = view; player?.setVideoSurfaceView(view) }
+    /** Tamaño fijo del búfer de la vista previa (el del video que se dibuja). */
+    private var fixedSize: Pair<Int, Int>? = null
+
+    fun attach(view: SurfaceView) {
+        surface = view
+        fixedSize?.let { (w, h) -> view.holder.setFixedSize(w, h) }
+        player?.setVideoSurfaceView(view)
+    }
+
+    /**
+     * El búfer de la superficie tiene siempre el tamaño del video y Android lo escala a la vista. Sin esto,
+     * al abrir o cerrar un panel la vista cambia de tamaño, el reproductor en pausa no dibuja otro fotograma
+     * y Android muestra el anterior, con el tamaño viejo, en una esquina (visto en el emulador: búfer
+     * 511×909 en una superficie de 739×1313).
+     */
+    private fun applyFixedSize(w: Int, h: Int) {
+        if (fixedSize == w to h) return
+        fixedSize = w to h
+        surface?.holder?.setFixedSize(w, h)
+    }
     fun detach(view: SurfaceView) { if (surface == view) { player?.clearVideoSurfaceView(view); surface = null } }
 
     /** Reconstruye la composición del proyecto conservando la posición. */
@@ -76,6 +95,7 @@ class PreviewController(private val context: Context, private val scope: Corouti
             try {
                 val short = EngineConfig.previewShortSide
                 val (w, h) = project.canvas.sizeFor(short)
+                applyFixedSize(w, h)
                 val factory = CompositionFactory(context, resolver)
                 val out = withContext(Dispatchers.IO) {
                     val prep = factory.prepare(project, CompositionFactory.Purpose.PREVIEW, w, h, vad)
