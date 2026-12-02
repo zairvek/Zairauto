@@ -533,53 +533,90 @@ class EngineDeviceTest {
         assertTrue("Diagnóstico de vista previa: ${d.toString(1)}", frames > 10)
     }
 
-    /** Búsquedas con el reproductor en pausa y en modo arrastre, y reproducción posterior. */
-    private fun seekProbe(comp: androidx.media3.transformer.Composition, w: Int = 640, h: Int = 360): JSONObject {
-        val reader = android.media.ImageReader.newInstance(w, h, android.graphics.PixelFormat.RGBA_8888, 3,
-            android.hardware.HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or android.hardware.HardwareBuffer.USAGE_CPU_READ_OFTEN)
-        val thread = android.os.HandlerThread("diag-busqueda").apply { start() }
-        val n = java.util.concurrent.atomic.AtomicInteger()
-        reader.setOnImageAvailableListener({ r -> r.acquireLatestImage()?.use { n.incrementAndGet() } }, android.os.Handler(thread.looper))
+    /** Un reproductor sobre un ImageReader que cuenta fotogramas. */
+    private class ProbePlayer(ctx: Context, comp: androidx.media3.transformer.Composition, startMs: Long, w: Int = 640, h: Int = 360) {
         val inst = InstrumentationRegistry.getInstrumentation()
+        val reader: android.media.ImageReader = android.media.ImageReader.newInstance(w, h, android.graphics.PixelFormat.RGBA_8888, 3,
+            android.hardware.HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or android.hardware.HardwareBuffer.USAGE_CPU_READ_OFTEN)
+        val thread = android.os.HandlerThread("sonda").apply { start() }
+        val n = java.util.concurrent.atomic.AtomicInteger()
         lateinit var player: androidx.media3.transformer.CompositionPlayer
-        inst.runOnMainSync {
-            player = androidx.media3.transformer.CompositionPlayer.Builder(ctx).setVideoGraphFactory(androidx.media3.effect.MultipleInputVideoGraph.Factory()).build()
-            player.setVideoSurface(reader.surface, androidx.media3.common.util.Size(w, h))
-            player.setComposition(comp); player.prepare()
+        init {
+            reader.setOnImageAvailableListener({ r -> r.acquireLatestImage()?.use { n.incrementAndGet() } }, android.os.Handler(thread.looper))
+            inst.runOnMainSync {
+                player = androidx.media3.transformer.CompositionPlayer.Builder(ctx).setVideoGraphFactory(androidx.media3.effect.MultipleInputVideoGraph.Factory()).build()
+                player.setVideoSurface(reader.surface, androidx.media3.common.util.Size(w, h))
+                player.setComposition(comp, startMs); player.prepare()
+            }
         }
+        fun main(block: (androidx.media3.transformer.CompositionPlayer) -> Unit) = inst.runOnMainSync { block(player) }
+        fun framesDuring(ms: Long, block: (androidx.media3.transformer.CompositionPlayer) -> Unit = {}): Int { val b = n.get(); main(block); Thread.sleep(ms); return n.get() - b }
+        fun playToEnd(maxMs: Long = 15_000): Int {
+            val b = n.get(); main { it.play() }
+            val deadline = System.currentTimeMillis() + maxMs
+            var st = 0
+            while (System.currentTimeMillis() < deadline) { main { st = it.playbackState }; if (st == androidx.media3.common.Player.STATE_ENDED) break; Thread.sleep(200) }
+            return n.get() - b
+        }
+        fun state(): String { var s = ""; main { s = "estado=${it.playbackState} pos=${it.currentPosition} error=${it.playerError?.errorCodeName ?: "-"}" }; return s }
+        fun ended(): Boolean { var e = false; main { e = it.playbackState == androidx.media3.common.Player.STATE_ENDED }; return e }
+        fun release() { main { it.release() }; reader.close(); thread.quitSafely() }
+    }
+
+    /**
+     * Tres formas de mover la vista previa: seekTo en pausa (Media3), preparar en la posición (lo que hace
+     * PreviewController en pausa) y seekTo durante la reproducción.
+     */
+    private fun seekProbe(comp: androidx.media3.transformer.Composition): JSONObject {
         val r = JSONObject()
-        Thread.sleep(4000); r.put("al_preparar", n.get())
-        var before = n.get()
-        inst.runOnMainSync { player.seekTo(1500) }; Thread.sleep(3000); r.put("busqueda_en_pausa", n.get() - before)
-        before = n.get()
-        inst.runOnMainSync { player.setScrubbingModeEnabled(true); player.seekTo(2000) }; Thread.sleep(3000); r.put("busqueda_arrastre", n.get() - before)
-        inst.runOnMainSync { player.setScrubbingModeEnabled(false) }
-        before = n.get()
-        inst.runOnMainSync { player.seekTo(0); player.play() }
-        val deadline = System.currentTimeMillis() + 15_000
-        var state = 0
-        while (System.currentTimeMillis() < deadline) { inst.runOnMainSync { state = player.playbackState }; if (state == androidx.media3.common.Player.STATE_ENDED) break; Thread.sleep(200) }
-        r.put("reproduccion_despues", n.get() - before)
-        inst.runOnMainSync { r.put("estado_final", player.playbackState).put("posicion_ms", player.currentPosition).put("error", player.playerError?.errorCodeName ?: "-"); player.release() }
-        reader.close(); thread.quitSafely()
+        ProbePlayer(ctx, comp, 0).apply {
+            Thread.sleep(4000)
+            r.put("seekTo_en_pausa_fotogramas", framesDuring(3000) { it.seekTo(1500) })
+            release()
+        }
+        ProbePlayer(ctx, comp, 1500).apply {
+            r.put("preparar_en_posicion_fotogramas", framesDuring(4000))
+            r.put("reproducir_despues_fotogramas", playToEnd()); r.put("reproducir_despues_llega_al_final", ended()); r.put("reproducir_despues", state())
+            release()
+        }
+        ProbePlayer(ctx, comp, 0).apply {
+            Thread.sleep(3000)
+            main { it.play() }; Thread.sleep(700)
+            r.put("seekTo_reproduciendo_fotogramas", framesDuring(1500) { it.seekTo(500) })
+            playToEnd(); r.put("seekTo_reproduciendo_llega_al_final", ended()); r.put("seekTo_reproduciendo", state())
+            release()
+        }
         android.util.Log.i("zaircut-test", "diagnóstico de búsqueda: $r")
         return r
     }
 
     /**
-     * Búsqueda en la vista previa (arrastrar la línea de tiempo con el video en pausa): compara Media3 sola
-     * con una y dos capas y el motor de ZairCut. Exige que, después de buscar, la reproducción llegue al final.
+     * Mover la vista previa (arrastrar la línea de tiempo): compara Media3 sola y el motor de ZairCut, con
+     * imágenes y con video. Exige que preparar en una posición muestre el fotograma y que después se pueda
+     * reproducir hasta el final, que es lo que usa el editor.
      */
     @Test fun o_previewSeekDiagnostics() {
         val pres = listOf<androidx.media3.common.Effect>(androidx.media3.effect.Presentation.createForWidthAndHeight(640, 360, androidx.media3.effect.Presentation.LAYOUT_SCALE_TO_FIT))
         val d = JSONObject()
-        d.put("media3_1_capa", seekProbe(androidx.media3.transformer.Composition.Builder(listOf(rawSeq(rawImage(0xFF0000FF, 3000, pres)))).build()))
-        d.put("media3_2_capas", seekProbe(androidx.media3.transformer.Composition.Builder(listOf(rawSeq(rawImage(0xFF0000FF, 3000, pres)), rawSeq(rawImage(0xFFFF0000, 3000, pres)))).build()))
-        val p = keyframeProject("diag busqueda")
-        val f = com.zairvek.zaircut.engine.CompositionFactory(ctx, MediaResolver(ctx, ProjectFiles(ctx, p.id)))
-        d.put("zaircut_2_capas", seekProbe(f.build(p, com.zairvek.zaircut.engine.CompositionFactory.Purpose.PREVIEW, f.prepare(p, com.zairvek.zaircut.engine.CompositionFactory.Purpose.PREVIEW, 640, 360), 640, 360, 30).composition))
+        d.put("media3_2_capas_imagen", seekProbe(androidx.media3.transformer.Composition.Builder(listOf(rawSeq(rawImage(0xFF0000FF, 3000, pres)), rawSeq(rawImage(0xFFFF0000, 3000, pres)))).build()))
+        val land = importAll("landscape.mp4").first()
+        val vid = androidx.media3.transformer.EditedMediaItem.Builder(androidx.media3.common.MediaItem.fromUri(MediaResolver(ctx, ProjectFiles(ctx, "diag")).uriFor(land))).setDurationUs(land.durationUs).build()
+        d.put("media3_video", seekProbe(androidx.media3.transformer.Composition.Builder(listOf(androidx.media3.transformer.EditedMediaItemSequence.Builder(setOf(androidx.media3.common.C.TRACK_TYPE_VIDEO, androidx.media3.common.C.TRACK_TYPE_AUDIO)).addItem(vid).build())).build()))
+        fun zc(p: Project): androidx.media3.transformer.Composition {
+            val f = com.zairvek.zaircut.engine.CompositionFactory(ctx, MediaResolver(ctx, ProjectFiles(ctx, p.id)))
+            return f.build(p, com.zairvek.zaircut.engine.CompositionFactory.Purpose.PREVIEW, f.prepare(p, com.zairvek.zaircut.engine.CompositionFactory.Purpose.PREVIEW, 640, 360), 640, 360, 30).composition
+        }
+        val zcImg = seekProbe(zc(keyframeProject("diag busqueda")))
+        d.put("zaircut_2_capas_imagen", zcImg)
+        val pv = TimelineOps.insertIntoMain(newProject("diag busqueda video", 16, 9), listOf(land)).first
+        val (pv2, _) = TimelineOps.addOverlay(pv, colorAsset(0xFFFF0000), 500_000, 2_000_000)
+        val zcVid = seekProbe(zc(pv2))
+        d.put("zaircut_video_y_capa", zcVid)
         report.put("diagnostico_busqueda", d); saveReport()
-        assertTrue("Tras buscar, la vista previa de ZairCut debe reproducir hasta el final: ${d.toString(1)}", d.getJSONObject("zaircut_2_capas").getInt("estado_final") == androidx.media3.common.Player.STATE_ENDED)
+        for ((name, r) in listOf("imagen" to zcImg, "video" to zcVid)) {
+            assertTrue("[$name] Preparar en una posición debe mostrar el fotograma: ${d.toString(1)}", r.getInt("preparar_en_posicion_fotogramas") >= 1)
+            assertTrue("[$name] Después debe reproducir hasta el final: ${d.toString(1)}", r.getBoolean("reproducir_despues_llega_al_final"))
+        }
     }
 
     @Test fun f_engineFlags() {

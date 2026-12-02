@@ -33,6 +33,17 @@ class PermissionTest {
     private fun exact(vararg t: String) = t.map { hasText(it) }.reduce { a, b -> a or b }
     private fun contains(vararg t: String) = t.map { hasText(it, substring = true) }.reduce { a, b -> a or b }
 
+    /** Cierra avisos del sistema (p. ej. "no responde" en un emulador cargado) que tapan la app. */
+    private fun dismissSystemDialogs(dev: UiDevice) {
+        repeat(3) {
+            if (dev.currentPackageName != "android") return
+            val texts = dev.findObjects(By.pkg("android")).mapNotNull { o -> runCatching { o.text }.getOrNull() }.filter { it.isNotBlank() }
+            android.util.Log.i("zaircut-test", "Aviso del sistema en pantalla: $texts")
+            runCatching { dev.findObject(By.text(Pattern.compile("(?i)wait|esperar|ok|aceptar|close app|cerrar")))?.click() }
+            Thread.sleep(1500)
+        }
+    }
+
     @Test fun cameraDeniedShowsNoticeAndAppKeepsWorking() {
         assumeTrue("Solo con permisos revocados (tools/permission_test.sh)", InstrumentationRegistry.getArguments().getString("expectDenied") == "1")
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
@@ -42,10 +53,12 @@ class PermissionTest {
         // El botón desaparece al cambiar de pantalla, por eso se ignora StaleObjectException tras pulsar.
         val dev = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         val denyRes = Pattern.compile("com\\.(google\\.)?android\\.permissioncontroller:id/permission_deny.*")
+        dismissSystemDialogs(dev)
         runCatching { dev.wait(Until.findObject(By.text(Pattern.compile("C[áa]mara|Camera"))), 5_000)?.click() }
         if (!dev.wait(Until.hasObject(By.res(denyRes)), 8_000)) {
             android.util.Log.i("zaircut-test", "Sin diálogo tras pulsar Cámara; primer plano: ${dev.currentPackageName}")
-            runCatching { rule.onAllNodes(exact("Cámara", "Camera")).onFirst().performClick() }
+            dismissSystemDialogs(dev)
+            runCatching { dev.wait(Until.findObject(By.text(Pattern.compile("C[áa]mara|Camera"))), 5_000)?.click() }
         }
         var dialogs = 0
         repeat(2) {

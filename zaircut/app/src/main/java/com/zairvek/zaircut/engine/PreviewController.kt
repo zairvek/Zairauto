@@ -35,6 +35,8 @@ class PreviewController(private val context: Context, private val scope: Corouti
     val busy: StateFlow<Boolean> = _busy
     private var ticker: Job? = null
     private var buildJob: Job? = null
+    private var seekJob: Job? = null
+    private var composition: androidx.media3.transformer.Composition? = null
     private var generation = 0
     var durationUs: Long = 0; private set
     var loop = false
@@ -48,7 +50,7 @@ class PreviewController(private val context: Context, private val scope: Corouti
             override fun onPlayerError(error: PlaybackException) { _error.value = "Error de vista previa: ${error.errorCodeName} ${error.message ?: ""}" }
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) {
-                    if (loop) { p.seekTo(0); p.play() } else _playing.value = false
+                    if (loop) { restartAt(0, play = true) } else _playing.value = false
                 }
             }
         })
@@ -81,6 +83,7 @@ class PreviewController(private val context: Context, private val scope: Corouti
                 val wasPlaying = p.isPlaying
                 val pos = (_position.value / 1000).coerceAtMost(out.durationUs / 1000)
                 durationUs = out.durationUs
+                composition = out.composition
                 p.setComposition(out.composition, pos)
                 p.prepare()
                 if (wasPlaying) p.play()
@@ -106,21 +109,41 @@ class PreviewController(private val context: Context, private val scope: Corouti
         }
     }
 
-    fun play() { val p = player ?: return; if (p.playbackState == Player.STATE_ENDED) p.seekTo(0); p.play() }
+    fun play() {
+        val p = player ?: return
+        if (p.playbackState == Player.STATE_ENDED) restartAt(0, play = true) else p.play()
+    }
+
+    /**
+     * Vuelve a preparar la composición en una posición. Con el reproductor en pausa, CompositionPlayer
+     * (Media3 1.11) no dibuja el fotograma tras seekTo y la reproducción posterior queda detenida
+     * (comprobado en emulador también con Media3 sin el motor de ZairCut). Preparar en la posición sí lo dibuja.
+     */
+    private fun restartAt(us: Long, play: Boolean) {
+        val p = player ?: return
+        val comp = composition ?: return
+        p.setComposition(comp, us / 1000)
+        p.prepare()
+        if (play) p.play()
+    }
     fun pause() { player?.pause() }
     fun toggle() { if (_playing.value) pause() else play() }
 
     fun seekTo(us: Long, scrubbing: Boolean = false) {
         val t = us.coerceIn(0, maxOf(0, durationUs))
         _position.value = t
-        player?.let {
-            if (it.isScrubbingModeEnabled != scrubbing) it.setScrubbingModeEnabled(scrubbing)
-            it.seekTo(t / 1000)
+        val p = player ?: return
+        if (p.isPlaying) { p.seekTo(t / 1000); return }
+        // en pausa: preparar en la nueva posición; al arrastrar se agrupan los movimientos
+        seekJob?.cancel()
+        seekJob = scope.launch {
+            if (scrubbing) delay(120)
+            restartAt(t, play = false)
         }
     }
 
     fun release() {
-        ticker?.cancel(); buildJob?.cancel()
+        ticker?.cancel(); buildJob?.cancel(); seekJob?.cancel()
         player?.release(); player = null
     }
 }
