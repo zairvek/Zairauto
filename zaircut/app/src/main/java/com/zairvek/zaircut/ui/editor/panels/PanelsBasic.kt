@@ -160,7 +160,6 @@ fun basicPanel(vm: EditorViewModel, id: String): Boolean {
             val id0 = c0.sticker?.assetId ?: ""
             if (id0.startsWith("emoji:") || id0.startsWith("media:") || c0.sticker?.mediaId != null) Hint(t("Los emojis y las imágenes conservan sus propios colores.", "Emoji and images keep their own colors."))
             else ColorRow(t("Color", "Color"), c0.sticker?.tint ?: 0xFFFF3D6E, { col -> vm.updateClip(Tr.t("Color", "Color"), c0.id) { it.copy(sticker = it.sticker?.copy(tint = col)) } }, allowTransparent = false)
-        }
             LiveSlider(t("Tamaño", "Size"), c0.sticker?.size ?: 0.25f, 0.05f..1f, 0.25f, format = ::pct, onLive = { v -> vm.liveClip(c0.id) { it.copy(sticker = it.sticker?.copy(size = v)) } }) { vm.commit(Tr.t("Tamaño", "Size")) } }
         "edit_text" -> c?.let { TextEditPanel(vm, it) }
         "text_style" -> c?.let { TextStylePanel(vm, it) }
