@@ -176,10 +176,11 @@ class EngineDeviceTest {
         p = TimelineOps.updateClip(p2, ov) { it.copy(visual = it.visual.copy(transform = Transform(scale = 0.4f), fit = com.zairvek.zaircut.core.model.FitMode.FILL)) }
         val done = export(p, ExportRequest(ExportKind.VIDEO, 360, 30, fileName = "test_orden"))
         val b = frame(done.uri, 1_000_000)
-        val center = color(b, 0.5f, 0.5f); val corner = color(b, 0.05f, 0.05f)
+        // la imagen cuadrada azul se encaja en 9:16 con bandas negras arriba y abajo: se mide en el borde izquierdo, a media altura
+        val center = color(b, 0.5f, 0.5f); val corner = color(b, 0.05f, 0.5f)
         report.put("compositor_center", "#%06X".format(center and 0xFFFFFF)).put("compositor_corner", "#%06X".format(corner and 0xFFFFFF))
         saveReport()
-        assertTrue("Esquina debería ser azul (fondo): #%06X".format(corner and 0xFFFFFF), isBlue(corner))
+        assertTrue("El borde debería ser azul (capa principal): #%06X".format(corner and 0xFFFFFF), isBlue(corner))
         assertTrue("Centro debería ser rojo (superposición encima). Si es azul, EngineConfig.compositorTopFirst está invertido: #%06X".format(center and 0xFFFFFF), isRed(center))
     }
 
@@ -399,51 +400,84 @@ class EngineDeviceTest {
         assertTrue("EngineConfig.previewSequenceTimestamps debe ser ${works.first() == "secuencia"}: $results", works.contains(if (original) "secuencia" else "clip"))
     }
 
-    /** Devuelve una función que busca la vista previa a un instante y captura el fotograma mostrado. */
-    private fun previewFrames(p: Project, w: Int, h: Int): (Long) -> Bitmap? {
+    /**
+     * Captura fotogramas reales de la vista previa (CompositionPlayer sobre un ImageReader) en los instantes pedidos.
+     * Cada fotograma se identifica por su tiempo exacto con VideoFrameMetadataListener. Prueba, por orden:
+     * búsqueda en pausa, búsqueda en modo arrastre (scrubbing) y reproducción; deja en el informe qué funcionó.
+     */
+    private fun previewFrames(p: Project, w: Int, h: Int, targetsUs: List<Long> = listOf(500_000L, 1_050_000L, 2_300_000L)): (Long) -> Bitmap? {
         val factory = com.zairvek.zaircut.engine.CompositionFactory(ctx, MediaResolver(ctx, ProjectFiles(ctx, p.id)))
         val prep = factory.prepare(p, com.zairvek.zaircut.engine.CompositionFactory.Purpose.PREVIEW, w, h)
         val out = factory.build(p, com.zairvek.zaircut.engine.CompositionFactory.Purpose.PREVIEW, prep, w, h, 30)
         val reader = android.media.ImageReader.newInstance(w, h, android.graphics.PixelFormat.RGBA_8888, 3,
             android.hardware.HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or android.hardware.HardwareBuffer.USAGE_CPU_READ_OFTEN)
         val thread = android.os.HandlerThread("vista-previa").apply { start() }
+        val releaseToPts = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+        val received = java.util.concurrent.atomic.AtomicInteger()
+        val matched = java.util.concurrent.atomic.AtomicInteger()
+        val lastPts = java.util.concurrent.atomic.AtomicLong(-1)
         val latest = java.util.concurrent.atomic.AtomicReference<Bitmap?>()
-        val frames = java.util.concurrent.atomic.AtomicInteger()
+        val best = java.util.concurrent.ConcurrentHashMap<Long, Pair<Long, Bitmap>>() // objetivo -> (distancia, fotograma)
         reader.setOnImageAvailableListener({ r ->
             r.acquireLatestImage()?.use { img ->
                 val plane = img.planes[0]
-                val bmp = Bitmap.createBitmap(plane.rowStride / plane.pixelStride, h, Bitmap.Config.ARGB_8888)
-                bmp.copyPixelsFromBuffer(plane.buffer)
-                latest.set(Bitmap.createBitmap(bmp, 0, 0, w, h)); frames.incrementAndGet()
+                val full = Bitmap.createBitmap(plane.rowStride / plane.pixelStride, h, Bitmap.Config.ARGB_8888)
+                full.copyPixelsFromBuffer(plane.buffer)
+                val bmp = Bitmap.createBitmap(full, 0, 0, w, h)
+                val ts = img.timestamp
+                val pts = releaseToPts[ts] ?: releaseToPts.entries.minByOrNull { abs(it.key - ts) }?.takeIf { abs(it.key - ts) < 2_000_000 }?.value ?: -1L
+                if (pts >= 0) {
+                    matched.incrementAndGet()
+                    for (t in targetsUs) { val d = abs(pts - t); if (d <= 40_000 && (best[t]?.first ?: Long.MAX_VALUE) > d) best[t] = d to bmp }
+                }
+                lastPts.set(pts); latest.set(bmp); received.incrementAndGet()
             }
         }, android.os.Handler(thread.looper))
         val inst = InstrumentationRegistry.getInstrumentation()
         lateinit var player: androidx.media3.transformer.CompositionPlayer
         inst.runOnMainSync {
             player = androidx.media3.transformer.CompositionPlayer.Builder(ctx).setVideoGraphFactory(androidx.media3.effect.MultipleInputVideoGraph.Factory()).build()
+            player.setVideoFrameMetadataListener { pts, releaseNs, _, _ -> releaseToPts[releaseNs] = pts }
             player.setVideoSurface(reader.surface, androidx.media3.common.util.Size(w, h))
             player.setComposition(out.composition)
             player.prepare()
         }
-        val captured = HashMap<Long, Bitmap?>()
-        for (t in listOf(500_000L, 1_050_000L, 2_300_000L)) {
-            val before = frames.get()
+        fun waitNewFrame(before: Int, ms: Long): Boolean {
+            val deadline = System.currentTimeMillis() + ms
+            while (System.currentTimeMillis() < deadline) { if (received.get() > before) { Thread.sleep(400); return true }; Thread.sleep(50) }
+            return false
+        }
+        waitNewFrame(0, 20_000) // primer fotograma (incluye compilar shaders)
+        val modes = JSONObject()
+        for (t in targetsUs) {
+            if (best[t] != null) { modes.put(t.toString(), "pausa"); continue }
+            var before = received.get()
             inst.runOnMainSync { player.seekTo(t / 1000) }
-            val deadline = System.currentTimeMillis() + 20_000
-            var ready = false
-            while (System.currentTimeMillis() < deadline) {
-                inst.runOnMainSync { ready = player.playbackState == androidx.media3.common.Player.STATE_READY }
-                if (ready && frames.get() > before) break
+            if (waitNewFrame(before, 6_000) && (best[t] != null || matched.get() == 0)) { modes.put(t.toString(), "pausa"); if (best[t] == null) best[t] = 0L to latest.get()!!; continue }
+            before = received.get()
+            inst.runOnMainSync { player.setScrubbingModeEnabled(true); player.seekTo(t / 1000) }
+            val ok = waitNewFrame(before, 6_000)
+            inst.runOnMainSync { player.setScrubbingModeEnabled(false) }
+            if (ok && (best[t] != null || matched.get() == 0)) { modes.put(t.toString(), "arrastre"); if (best[t] == null) best[t] = 0L to latest.get()!! } else modes.put(t.toString(), "sin fotograma en pausa")
+        }
+        if (targetsUs.any { best[it] == null }) {
+            // reproducción normal: los fotogramas llegan con su tiempo exacto
+            inst.runOnMainSync { player.seekTo(0); player.play() }
+            val deadline = System.currentTimeMillis() + 45_000
+            while (System.currentTimeMillis() < deadline && targetsUs.any { best[it] == null }) {
+                var ended = false
+                inst.runOnMainSync { ended = player.playbackState == androidx.media3.common.Player.STATE_ENDED }
+                if (ended) break
                 Thread.sleep(100)
             }
-            Thread.sleep(800) // dejar que llegue el fotograma definitivo tras la búsqueda
-            captured[t] = latest.get()
+            inst.runOnMainSync { player.pause() }
+            for (t in targetsUs) if (!modes.optString(t.toString()).let { it == "pausa" || it == "arrastre" }) modes.put(t.toString(), if (best[t] != null) "reproducción" else "sin fotograma")
         }
         var error: String? = null
         inst.runOnMainSync { error = player.playerError?.let { "${it.errorCodeName} ${it.message}" }; player.release() }
         reader.close(); thread.quitSafely()
-        report.put("preview_frames_received", frames.get()).put("preview_error", error ?: "")
-        return { t -> captured[t] }
+        report.put("preview_frames_received", received.get()).put("preview_frames_with_time", matched.get()).put("preview_modes", modes).put("preview_error", error ?: "")
+        return { t -> best[t]?.second }
     }
 
     @Test fun f_engineFlags() {
