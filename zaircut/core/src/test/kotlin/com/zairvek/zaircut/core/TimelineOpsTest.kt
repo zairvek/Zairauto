@@ -188,6 +188,19 @@ class TimelineOpsTest {
         assertNotNull(ProjectJson.decode(text.replaceFirst("{", "{\"campoNuevo\":1,")))
     }
 
+    @Test fun sliceKeepsOnlyRange() {
+        var (p, ids) = base()
+        p = TimelineOps.addText(p, "Hola", 9_000_000, 3_000_000).first
+        val s = TimelineOps.slice(p, 8_000_000, 12_000_000)
+        T.checkInvariants(s)
+        assertEquals(4_000_000L, s.mainTrack.clips.sumOf { it.durationUs })
+        val first = s.mainTrack.clips.first()
+        assertEquals(8_000_000L, first.source!!.inUs)
+        val txt = s.tracks.first { it.type == TrackType.TEXT }.clips.single()
+        assertEquals(1_000_000L, txt.startUs)
+        assertEquals(3_000_000L, txt.durationUs)
+    }
+
     @Test fun manyRandomOpsKeepInvariants() {
         val rnd = kotlin.random.Random(42)
         var (p, _) = base()

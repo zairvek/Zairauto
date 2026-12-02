@@ -286,9 +286,9 @@ class ClipRenderProgram(private val spec: ClipRenderSpec) : BaseGlShaderProgram(
             GLES20.glUniform1f(u("uGrain"), col.grain.coerceAtLeast(0f))
         }
         // efectos del clip
-        val fx = v.effects.filter { it.enabled }.take(4)
+        val clipFx = v.effects.filter { it.enabled }.take(4)
         val ids = FloatArray(4) { -1f }; val ins = FloatArray(4); val sps = FloatArray(4)
-        fx.forEachIndexed { i, e ->
+        clipFx.forEachIndexed { i, e ->
             ids[i] = Effects.index(e.effectId).toFloat()
             ins[i] = state.extras["effect.${e.id}.intensity"] ?: e.intensity
             sps[i] = e.params["speed"] ?: 0.5f

@@ -102,14 +102,16 @@ class CompositionFactory(private val context: Context, private val resolver: Med
                 v.stabilization?.let { s -> DerivedJson.readStab(files.resolve(s.dataPath))?.let { stab[c.id] = it } }
                 v.retouch?.faceTrackPath?.let { fp -> DerivedJson.readFaces(files.resolve(fp))?.let { DerivedJson.faceProvider(it) }?.let { faces[c.id] = it } }
                 v.cutout?.maskMediaId?.let { mp -> val f = files.resolve(mp); if (f.exists()) runCatching { MaskSequenceFile.Reader(f) }.getOrNull()?.let { masks[c.id] = it } }
-                if (v.mask?.strokes?.isNotEmpty() == true) brush[c.id] = BrushMask.render(v.mask.strokes, 512, 512)
+                val mask = v.mask
+                if (mask != null && mask.strokes.isNotEmpty()) brush[c.id] = BrushMask.render(mask.strokes, 512, 512)
                 if (v.mosaic.any { it.tracking != null }) {
                     regionTrackers[c.id] = v.mosaic.map { r -> r.tracking?.let { b -> DerivedJson.readTrack(files.resolve(b.dataPath))?.let { d -> TrackSampler { tl -> d.sample(tl - c.startUs)?.let { floatArrayOf(it.x, it.y) } } } } }
                 }
             }
-            if (c.freezeAtUs != null) {
+            val freezeAt = c.freezeAtUs
+            if (freezeAt != null) {
                 val a = p.asset(c.source?.mediaId)
-                if (a != null && a.kind == MediaKind.VIDEO) runCatching { freeze[c.id] = resolver.freezeFrame(a, c.freezeAtUs) }
+                if (a != null && a.kind == MediaKind.VIDEO) runCatching { freeze[c.id] = resolver.freezeFrame(a, freezeAt) }
             }
             // seguimiento de textos/stickers: trayectoria del objetivo convertida a coordenadas del lienzo
             c.tracking?.let { b ->
@@ -171,9 +173,20 @@ class CompositionFactory(private val context: Context, private val resolver: Med
 
     // ------------------------------------------------------------------ composición
 
-    fun build(p: Project, purpose: Purpose, prepared: PreparedData, canvasW: Int, canvasH: Int, fps: Int): Output {
+    fun build(p: Project, purpose: Purpose, prepared: PreparedData, canvasW: Int, canvasH: Int, fps: Int, audioOnly: Boolean = false): Output {
         val warnings = ArrayList<String>()
         val duration = max(p.durationUs, 100_000L)
+        if (audioOnly) {
+            // solo audio: el audio de los videos y las pistas de audio, sin procesar imagen
+            val seqs = ArrayList<EditedMediaItemSequence>()
+            for (t in p.tracks.filter { it.type == TrackType.MAIN || it.type == TrackType.OVERLAY }) {
+                val fake = t.copy(type = TrackType.AUDIO, clips = t.clips.filter { it.kind == ClipKind.VIDEO && !it.audio.muted }.map { it.copy(kind = ClipKind.AUDIO, audio = if (it.audio.role == AudioRole.AUTO) it.audio.copy(role = AudioRole.VOICE) else it.audio) })
+                if (fake.clips.isNotEmpty()) audioSequence(p, fake, prepared, duration)?.let(seqs::add)
+            }
+            for (t in p.tracks.filter { it.type == TrackType.AUDIO && it.clips.isNotEmpty() }) audioSequence(p, t, prepared, duration)?.let(seqs::add)
+            require(seqs.isNotEmpty()) { "El proyecto no tiene audio" }
+            return Output(Composition.Builder(seqs).build(), 0, 0, duration, warnings)
+        }
         val visualTracks = p.tracks.filter { !it.hidden && (it.type == TrackType.MAIN || it.type == TrackType.OVERLAY) }
         val main = p.tracks.first { it.type == TrackType.MAIN }
 
@@ -258,10 +271,12 @@ class CompositionFactory(private val context: Context, private val resolver: Med
             return EditedMediaItem.Builder(item).setDurationUs(c.durationUs).setFrameRate(fps)
                 .setEffects(Effects(emptyList(), listOf(ClipRenderEffect(spec.copy(sequenceTimestamps = EngineConfig.sequenceTimestamps))))).build()
         }
-        if (asset == null || c.source == null) { warnings += "Falta el recurso de un clip"; return null }
-        val useReversed = c.reversed && c.reversedMediaId != null && p.asset(c.reversedMediaId) != null
-        val playAsset = if (useReversed) p.asset(c.reversedMediaId)!! else asset
-        val (a, b) = if (useReversed) (asset.durationUs - c.source.outUs).coerceAtLeast(0) to (asset.durationUs - c.source.inUs) else c.source.inUs to c.source.outUs
+        val source = c.source
+        if (asset == null || source == null) { warnings += "Falta el recurso de un clip"; return null }
+        val revAsset = c.reversedMediaId?.let { p.asset(it) }
+        val useReversed = c.reversed && revAsset != null
+        val playAsset = if (useReversed) revAsset!! else asset
+        val (a, b) = if (useReversed) (asset.durationUs - source.outUs).coerceAtLeast(0) to (asset.durationUs - source.inUs) else source.inUs to source.outUs
         val item = MediaItem.Builder().setUri(resolver.uriFor(playAsset))
             .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionUs(a).setEndPositionUs(b).build())
             .build()
@@ -307,14 +322,15 @@ class CompositionFactory(private val context: Context, private val resolver: Med
         var cur = 0L
         var count = 0
         for (c in t.clips.sortedBy { it.startUs }) {
-            val asset = p.asset(c.source?.mediaId) ?: continue
-            if (c.source == null) continue
+            val source = c.source ?: continue
+            val asset = p.asset(source.mediaId) ?: continue
             if (c.startUs > cur + 1000) b.addGap(c.startUs - cur)
-            val useReversed = c.reversed && c.reversedMediaId != null && p.asset(c.reversedMediaId) != null
-            val play = if (useReversed) p.asset(c.reversedMediaId)!! else asset
-            val (s, e) = if (useReversed) (asset.durationUs - c.source.outUs).coerceAtLeast(0) to (asset.durationUs - c.source.inUs) else c.source.inUs to c.source.outUs
-            val denoised = c.audio.denoise && c.audio.denoisedMediaId != null && p.asset(c.audio.denoisedMediaId) != null
-            val src = if (denoised) p.asset(c.audio.denoisedMediaId)!! else play
+            val revAsset = c.reversedMediaId?.let { p.asset(it) }
+            val useReversed = c.reversed && revAsset != null
+            val play = if (useReversed) revAsset!! else asset
+            val (s, e) = if (useReversed) (asset.durationUs - source.outUs).coerceAtLeast(0) to (asset.durationUs - source.inUs) else source.inUs to source.outUs
+            val denAsset = c.audio.denoisedMediaId?.let { p.asset(it) }
+            val src = if (c.audio.denoise && denAsset != null) denAsset else play
             val item = MediaItem.Builder().setUri(resolver.uriFor(src))
                 .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionUs(s).setEndPositionUs(e).build()).build()
             val procs = ArrayList<AudioProcessor>()

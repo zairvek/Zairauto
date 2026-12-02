@@ -662,6 +662,39 @@ object TimelineOps {
         return replaceClip(p, cur.copy(transitionIn = t)).touch()
     }
 
+    /**
+     * Proyecto que contiene solo el rango [fromUs, toUs) del original, desplazado a 0.
+     * Se usa para exportar un fotograma, un GIF o una selección.
+     */
+    fun slice(p: Project, fromUs: Long, toUs: Long): Project {
+        val a = fromUs.coerceIn(0, p.durationUs)
+        val b = toUs.coerceIn(a + 1, maxOf(a + 1, p.durationUs))
+        var proj = p
+        // cortar en los extremos
+        for (cut in listOf(a, b)) {
+            for (t in proj.tracks) for (c in t.clips) {
+                if (cut - c.startUs >= MIN_CLIP_US / 4 && c.endUs - cut >= MIN_CLIP_US / 4) {
+                    proj = runCatching { split(proj, c.id, cut).first }.getOrDefault(proj)
+                }
+            }
+        }
+        val keep = { c: Clip -> c.startUs < b && c.endUs > a && (c.startUs >= a - 1000) }
+        val tracks = proj.tracks.map { t ->
+            val kept = t.clips.filter(keep)
+            if (t.type == TrackType.MAIN) relayoutMain(t.copy(clips = kept.mapIndexed { i, c -> if (i == 0) c.copy(transitionIn = null) else c }))
+            else t.copy(clips = kept.map { it.copy(startUs = (it.startUs - a).coerceAtLeast(0)) })
+        }
+        val main = tracks.first { it.type == TrackType.MAIN }
+        val len = b - a
+        // recortar lo que sobresalga del rango en la pista principal
+        val fixedMain = main.copy(clips = main.clips.filter { it.startUs < len })
+        return proj.copy(
+            tracks = tracks.map { if (it.type == TrackType.MAIN) fixedMain else it.copy(clips = it.clips.filter { c -> c.startUs < len }.map { c -> if (c.endUs > len) c.copy(durationUs = maxOf(1L, len - c.startUs)) else c }) },
+            markers = proj.markers.filter { it.timeUs in a until b }.map { it.copy(timeUs = it.timeUs - a) },
+            progressBar = null,
+        )
+    }
+
     /** Palabras de subtítulo para un texto sin tiempos: reparto proporcional al número de letras. */
     fun distributeWords(text: String, durationUs: Long): List<WordTiming> {
         val words = text.split(Regex("\\s+")).filter { it.isNotBlank() }

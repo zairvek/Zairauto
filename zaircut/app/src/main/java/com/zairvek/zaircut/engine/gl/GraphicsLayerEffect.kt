@@ -187,7 +187,7 @@ class GraphicsLayerProgram(private val scene: GraphicsScene, private val outW: I
     }
 
     private fun watermark(wm: WatermarkSettings, w: Int, h: Int): Draw? {
-        val tex = if (wm.imageMediaId != null) texture("wm|img|${wm.imageMediaId}|$w") {
+        val tex = (if (wm.imageMediaId != null) texture("wm|img|${wm.imageMediaId}|$w") {
             StickerRenderer.render(StickerContent("media:${wm.imageMediaId}", wm.imageMediaId, size = wm.size), w, 0, 1f, scene.imageLoader)
         } else texture("wm|txt|${wm.text}|$w|$h") {
             val text = wm.text ?: "ZairCut"
@@ -196,7 +196,7 @@ class GraphicsLayerProgram(private val scene: GraphicsScene, private val outW: I
             val b = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
             Canvas(b).drawText(text, 6f, p.textSize * 1.1f, p)
             TextRenderer.Result(b, tw.toFloat(), th.toFloat())
-        } ?: return null
+        }) ?: return null
         val m = 0.04f
         val cx = when (wm.position) { WatermarkPosition.TOP_LEFT, WatermarkPosition.BOTTOM_LEFT -> m * w + tex.naturalW / 2; else -> w - m * w - tex.naturalW / 2 }
         val cy = when (wm.position) { WatermarkPosition.TOP_LEFT, WatermarkPosition.TOP_RIGHT -> m * h + tex.naturalH / 2; else -> h - m * h - tex.naturalH / 2 }

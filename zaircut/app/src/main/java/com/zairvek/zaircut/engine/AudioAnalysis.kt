@@ -59,9 +59,10 @@ object LoudnessCache {
         val cur = load(resolver.files).toMutableMap()
         val todo = p.tracks.flatMap { it.clips }.filter { it.audio.normalize && it.source != null && key(it) !in cur }
         todo.forEachIndexed { i, c ->
-            val a = p.asset(c.source!!.mediaId) ?: return@forEachIndexed
+            val src = c.source!!
+            val a = p.asset(src.mediaId) ?: return@forEachIndexed
             runCatching {
-                val pcm = AudioDecoder.decode(context, resolver.uriFor(a), c.source.inUs, c.source.outUs, targetRate = 22050)
+                val pcm = AudioDecoder.decode(context, resolver.uriFor(a), src.inUs, src.outUs, targetRate = 22050)
                 cur[key(c)] = Loudness.normalizationGain(pcm.samples, pcm.channels, pcm.sampleRate, -14.0)
             }
             progress((i + 1f) / todo.size)
@@ -108,13 +109,14 @@ class VoiceActivity(private val context: Context, private val resolver: MediaRes
         val n = (dur / hopUs + 1).toInt()
         val level = FloatArray(n) { -90f }
         for (c in voices) {
-            val rms = rmsFor(c.source!!.mediaId, p) ?: continue
-            val len = c.source.lengthUs
+            val src = c.source!!
+            val rms = rmsFor(src.mediaId, p) ?: continue
+            val len = src.lengthUs
             var t = c.startUs
             while (t < c.endUs) {
                 val local = t - c.startUs
                 val srcOff = SpeedMath.outputToSourceUs(local, len, c.speed)
-                val srcUs = if (c.reversed) c.source.outUs - srcOff else c.source.inUs + srcOff
+                val srcUs = if (c.reversed) src.outUs - srcOff else src.inUs + srcOff
                 val v = rms.getOrElse((srcUs / hopUs).toInt()) { -90f }
                 val idx = (t / hopUs).toInt()
                 if (idx in 0 until n) level[idx] = maxOf(level[idx], v)

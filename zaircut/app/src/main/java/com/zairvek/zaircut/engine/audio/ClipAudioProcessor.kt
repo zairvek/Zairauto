@@ -111,7 +111,10 @@ class ClipAudioProcessor(private val p: ClipAudioParams) : BaseAudioProcessor() 
         out.flip()
     }
 
-    override fun onFlush() {
+    override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
+        // Tras un salto en la vista previa, la posición del flujo indica dónde continúa el clip.
+        val off = streamMetadata.positionOffsetUs
+        basePositionUs = if (off in 0..(p.clipDurationUs + 500_000)) off else 0
         framesSinceFlush = 0
         eq?.reset(); limiter?.reset()
         if (voice != null) setupDsp()
