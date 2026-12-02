@@ -59,12 +59,21 @@ class PermissionTest {
         dismissSystemDialogs(dev)
         // 1) navegar a la cámara (clic de Compose y, si no cambia la pantalla, pulsación real)
         rule.onAllNodes(exact("Cámara", "Camera")).onFirst().performClick()
-        var navigated = runCatching { rule.waitUntil(10_000) { onCameraScreen() || denyButton() != null }; true }.getOrDefault(false)
+        // sondeo en el hilo de la prueba: UiAutomator no responde dentro de la condición de waitUntil
+        fun waitCameraOrDialog(ms: Long): Boolean {
+            val deadline = System.currentTimeMillis() + ms
+            while (System.currentTimeMillis() < deadline) {
+                if (denyButton() != null || runCatching { onCameraScreen() }.getOrDefault(false)) return true
+                Thread.sleep(300)
+            }
+            return false
+        }
+        var navigated = waitCameraOrDialog(10_000)
         if (!navigated) {
             android.util.Log.i("zaircut-test", "Tras el clic de Compose sigue el inicio. Textos: ${screenTexts()}")
             dismissSystemDialogs(dev)
             runCatching { dev.findObject(By.text(Pattern.compile("C[áa]mara|Camera")))?.click() }
-            navigated = runCatching { rule.waitUntil(10_000) { onCameraScreen() || denyButton() != null }; true }.getOrDefault(false)
+            navigated = waitCameraOrDialog(10_000)
         }
         android.util.Log.i("zaircut-test", "Pantalla de cámara: $navigated. Primer plano: ${dev.currentPackageName}. Textos: ${screenTexts()}")
         assertTrue("No se abrió la pantalla de cámara", navigated)

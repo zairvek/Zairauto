@@ -431,7 +431,8 @@ class EngineDeviceTest {
                 val pts = releaseToPts[ts] ?: releaseToPts.entries.minByOrNull { abs(it.key - ts) }?.takeIf { abs(it.key - ts) < 2_000_000 }?.value ?: -1L
                 if (pts >= 0) {
                     matched.incrementAndGet()
-                    for (t in targetsUs) { val d = abs(pts - t); if (d <= 120_000 && (best[t]?.first ?: Long.MAX_VALUE) > d) best[t] = Triple(d, pts, bmp) }
+                    // antes de que aparezca la superposición vale cualquier fotograma de 0,05 a 0,95 s
+                    for (t in targetsUs) { val d = abs(pts - t); val tol = if (t < 1_000_000) 450_000 else 120_000; if (d <= tol && (best[t]?.first ?: Long.MAX_VALUE) > d) best[t] = Triple(d, pts, bmp) }
                 }
                 lastPts.set(pts); latest.set(bmp); received.incrementAndGet()
             }
