@@ -34,7 +34,9 @@ class FrameEncoder(private val out: File, val width: Int, val height: Int, priva
     private var audioTrack = -1
     private var muxerStarted = false
     private var expectAudio = false
+    // muestras que llegan antes de arrancar el muxer (hace falta conocer todas las pistas para arrancarlo)
     private val pendingAudio = ArrayList<Pair<ByteBuffer, MediaCodec.BufferInfo>>()
+    private val pendingVideo = ArrayList<Pair<ByteBuffer, MediaCodec.BufferInfo>>()
     private lateinit var eglDisplay: EGLDisplay
     private lateinit var eglContext: EGLContext
     private lateinit var eglSurface: EGLSurface
@@ -87,7 +89,10 @@ class FrameEncoder(private val out: File, val width: Int, val height: Int, priva
         frameIndex++
     }
 
-    /** Codifica PCM a AAC y lo añade como pista de audio. Llamar antes de [finish]. */
+    /**
+     * Codifica PCM a AAC y lo añade como pista de audio. Conviene llamarlo antes del primer [addFrame]:
+     * así el audio (pequeño) espera en memoria y el video se escribe directamente al archivo.
+     */
     fun addAudio(pcm: Pcm) {
         val ch = pcm.channels.coerceIn(1, 2)
         val fmt = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, pcm.sampleRate, ch)
@@ -136,12 +141,17 @@ class FrameEncoder(private val out: File, val width: Int, val height: Int, priva
         if (muxerStarted) return
         if (videoTrack >= 0 && (!expectAudio || audioTrack >= 0)) {
             muxer.start(); muxerStarted = true
-            for ((b, i) in pendingAudio) muxer.writeSampleData(audioTrack, b, i)
-            pendingAudio.clear()
+            flushPending()
         }
     }
 
-    private val pendingVideo = ArrayList<Pair<ByteBuffer, MediaCodec.BufferInfo>>()
+    /** Escribe en orden lo que esperaba a que arrancara el muxer: los tiempos de cada pista deben crecer. */
+    private fun flushPending() {
+        for ((b, i) in pendingAudio) muxer.writeSampleData(audioTrack, b, i)
+        pendingAudio.clear()
+        for ((b, i) in pendingVideo) muxer.writeSampleData(videoTrack, b, i)
+        pendingVideo.clear()
+    }
 
     private fun drain(end: Boolean) {
         if (end) codec.signalEndOfInputStream()
@@ -152,11 +162,17 @@ class FrameEncoder(private val out: File, val width: Int, val height: Int, priva
             if (oi < 0) continue
             val ob = codec.getOutputBuffer(oi)!!
             if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
-                if (muxerStarted) { ob.position(info.offset); ob.limit(info.offset + info.size); muxer.writeSampleData(videoTrack, ob, info) }
-                else { val copy = ByteBuffer.allocate(info.size); ob.position(info.offset); ob.limit(info.offset + info.size); copy.put(ob); copy.flip(); pendingVideo += copy to MediaCodec.BufferInfo().apply { set(0, info.size, info.presentationTimeUs, info.flags) } }
+                ob.position(info.offset); ob.limit(info.offset + info.size)
+                if (muxerStarted) {
+                    // primero lo pendiente (tiempos anteriores) y después esta muestra
+                    flushPending()
+                    muxer.writeSampleData(videoTrack, ob, info)
+                } else {
+                    val copy = ByteBuffer.allocate(info.size); copy.put(ob); copy.flip()
+                    pendingVideo += copy to MediaCodec.BufferInfo().apply { set(0, info.size, info.presentationTimeUs, info.flags) }
+                }
             }
             codec.releaseOutputBuffer(oi, false)
-            if (muxerStarted && pendingVideo.isNotEmpty()) { for ((b, i) in pendingVideo) muxer.writeSampleData(videoTrack, b, i); pendingVideo.clear() }
             if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
         }
     }
@@ -165,7 +181,9 @@ class FrameEncoder(private val out: File, val width: Int, val height: Int, priva
     fun finish() {
         drain(true)
         if (!muxerStarted) maybeStartMuxer()
-        if (muxerStarted && pendingVideo.isNotEmpty()) { for ((b, i) in pendingVideo) muxer.writeSampleData(videoTrack, b, i); pendingVideo.clear() }
+        // se esperaba audio y no llegó: guardar al menos el video
+        if (!muxerStarted && videoTrack >= 0) { muxer.start(); muxerStarted = true; pendingAudio.clear() }
+        if (muxerStarted) flushPending()
         codec.stop(); codec.release()
         runCatching { muxer.stop() }; muxer.release()
         GLES20.glDeleteProgram(program); GlKit.deleteTexture(tex)

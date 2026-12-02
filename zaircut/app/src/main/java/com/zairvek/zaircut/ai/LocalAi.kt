@@ -85,6 +85,8 @@ class LocalAi(private val context: Context, private val resolver: MediaResolver)
             val enc = FrameEncoder(out, ew, eh, fr.fps, rotation = if (alreadyRotated) 0 else fr.rotation)
             if (audio != null) enc.withAudio()
             try {
+                // el audio primero: espera en memoria (es pequeño) y el video va directo al archivo
+                if (audio != null) enc.addAudio(reversePcm(audio))
                 val chunk = 8
                 var end = fr.frameCount
                 while (end > 0) {
@@ -95,7 +97,6 @@ class LocalAi(private val context: Context, private val resolver: MediaResolver)
                     end = start
                     progress(1f - end.toFloat() / fr.frameCount, "")
                 }
-                if (audio != null) enc.addAudio(reversePcm(audio))
                 enc.finish()
             } catch (e: Throwable) { enc.abort(); throw e }
         }

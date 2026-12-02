@@ -21,7 +21,7 @@ Cada ronda publica en la release `zaircut-pruebas` el archivo **`ZairCut-evidenc
 
 ## Emulador: motor, IA local e interfaz
 
-Última ronda completa: [GitHub Actions, ejecución 46861689379](https://github.com/zairvek/zairauto/actions/runs/46861689379), **todas las pruebas en verde** (15 del motor, la de humo de la interfaz y la de permisos). Se ejecutan en este orden; las de más riesgo, al final.
+Última ronda completa: [GitHub Actions, ejecución 46900183537](https://github.com/zairvek/zairauto/actions/runs/46900183537), con la interfaz rediseñada (commit 30552e1). **18 de 19 en verde**: 14 del motor, el flujo de la interfaz, el recorrido de pantallas, la de humo y la de permisos. Falló `c_reverseDenoiseBeats`, que encontró un fallo real al invertir videos con audio (ver la tabla de problemas); la corrección está pendiente de confirmar en la siguiente ronda. Se ejecutan en este orden; las de más riesgo, al final.
 
 | Prueba | Qué comprueba | Resultado y medidas |
 |---|---|---|
@@ -41,8 +41,8 @@ Cada ronda publica en la release `zaircut-pruebas` el archivo **`ZairCut-evidenc
 | `n_previewDiagnostics` | La vista previa avanza con Media3 sola y con ZairCut (imagen, video, dos capas) | OK |
 | `o_previewSeekDiagnostics` | Mover la vista previa con el video en pausa y durante la reproducción, con Media3 sola y con ZairCut | OK para la solución que usa el editor (preparar en la posición). Ver «Mover la vista previa» |
 | `UiSmokeTest` | Abrir la app, crear un proyecto vacío, enviar la app a segundo plano y volver | OK |
-| `UiFlowTest` | Flujo real con el dedo (ver «Flujo de la interfaz») | Pendiente de la ronda en curso |
-| `ScreenTour` | Recorre las pantallas principales y guarda capturas | Pendiente de la ronda en curso |
+| `UiFlowTest` | Flujo real con el dedo (ver «Flujo de la interfaz») | OK (84 s) |
+| `ScreenTour` | Recorre las pantallas principales y guarda capturas | OK (61 s) |
 | `PermissionTest` (aparte, sin permisos concedidos) | Abrir la cámara, denegar cámara y micrófono, ver el aviso y seguir editando | Ver «Permisos» |
 
 ### Flujo completo (`m_fullWorkflowSaveReopenExport`)
@@ -81,7 +81,7 @@ Hace lo mismo que una persona en el teléfono, tocando la pantalla del emulador:
 6. Toca **Exportar**, luego el botón **Exportar** del diálogo, acepta el permiso de notificaciones y espera «Exportación completada».
 7. Abre el proyecto guardado y comprueba que tiene 3 clips en la pista principal.
 
-Resultado: OK en la ronda de prueba [46894094921](https://github.com/zairvek/zairauto/actions/runs/46894094921) (2 videos importados, formato 16:9, exportación de 7,05 s a 1080p en 33 s, 3 clips guardados). Pendiente de confirmar en la ronda completa con la versión publicada. Las capturas de cada paso están en `ZairCut-capturas.zip` y en las evidencias de la ronda.
+Resultado: OK en la ronda de prueba [46894094921](https://github.com/zairvek/zairauto/actions/runs/46894094921) (2 videos importados, formato 16:9, exportación de 7,05 s a 1080p en 33 s, 3 clips guardados) y en la ronda completa 46900183537. Las capturas de cada paso están en `ZairCut-capturas.zip` y en las evidencias de la ronda.
 
 Esta prueba encontró dos fallos que una persona también habría sufrido: el botón **Exportar** del diálogo quedaba fuera de la pantalla, debajo de las opciones (ahora está fijo abajo), y al empezar a exportar se reconstruía la vista previa, lo que a veces retrasaba el inicio de la exportación.
 
@@ -96,6 +96,7 @@ Esta prueba encontró dos fallos que una persona también habría sufrido: el bo
 | Importar imágenes fallaba | Lectura de dimensiones incorrecta | Corregida |
 | El emulador se caía en exportaciones con video | Decodificador del anfitrión del emulador | Desactivado en el emulador (no afecta a teléfonos) |
 | GIF más corto de lo debido (1,86 s en vez de 2 s) | Retardos truncados a centésimas | Redondeo sobre el tiempo acumulado |
+| Invertir un video con audio fallaba a veces (`writeSampleData returned an error`) | Mientras esperaba la pista de audio, el video se guardaba en memoria; al arrancar el muxer se escribía primero la muestra actual (3,02 s) y después las anteriores, con tiempos hacia atrás (`Condition timestampUs >= 0LL failed for Video track`). Que fallara o no dependía del ritmo del hilo de escritura | Se escribe siempre lo pendiente antes de la muestra actual, y el audio se codifica antes que el video: espera en memoria el audio (pequeño) en lugar de todo el video, lo que además evita quedarse sin memoria con videos largos |
 
 ## Mover la vista previa (búsquedas)
 
