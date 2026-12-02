@@ -115,9 +115,9 @@ class PreviewController(private val context: Context, private val scope: Corouti
     }
 
     /**
-     * Vuelve a preparar la composición en una posición. Con el reproductor en pausa, CompositionPlayer
-     * (Media3 1.11) no dibuja el fotograma tras seekTo y la reproducción posterior queda detenida
-     * (comprobado en emulador también con Media3 sin el motor de ZairCut). Preparar en la posición sí lo dibuja.
+     * Vuelve a preparar la composición en una posición. Tras seekTo, CompositionPlayer (Media3 1.11) no
+     * dibuja fotogramas y la reproducción queda detenida (comprobado en emulador también con Media3 sin el
+     * motor de ZairCut, con imágenes y con video). Preparar en la posición sí muestra el fotograma y reproduce.
      */
     private fun restartAt(us: Long, play: Boolean) {
         val p = player ?: return
@@ -133,12 +133,14 @@ class PreviewController(private val context: Context, private val scope: Corouti
         val t = us.coerceIn(0, maxOf(0, durationUs))
         _position.value = t
         val p = player ?: return
-        if (p.isPlaying) { p.seekTo(t / 1000); return }
-        // en pausa: preparar en la nueva posición; al arrastrar se agrupan los movimientos
+        // seekTo de CompositionPlayer 1.11 no dibuja fotogramas ni en pausa ni reproduciendo (comprobado en
+        // emulador con Media3 sola): se prepara la composición en la nueva posición y se reanuda si sonaba.
+        // Al arrastrar se agrupan los movimientos.
+        val resume = p.isPlaying || p.playWhenReady
         seekJob?.cancel()
         seekJob = scope.launch {
             if (scrubbing) delay(120)
-            restartAt(t, play = false)
+            restartAt(t, play = resume && !scrubbing)
         }
     }
 
