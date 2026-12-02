@@ -43,6 +43,8 @@ Cada ronda publica en la release `zaircut-pruebas` el archivo **`ZairCut-evidenc
 | `UiSmokeTest` | Abrir la app, crear un proyecto vacío, enviar la app a segundo plano y volver | OK |
 | `UiFlowTest` | Flujo real con el dedo (ver «Flujo de la interfaz») | OK (72 s) |
 | `ScreenTour` | Recorre las pantallas principales y guarda capturas | OK (59 s) |
+| `p_userLikeProject` | Proyecto como el del usuario que falló en su teléfono (ver «Proyecto del usuario») | Pendiente de la ronda en curso (en la 46918952048: OK) |
+| `AllToolsTest` | Abre cada herramienta del editor con cada tipo de elemento seleccionado (ver «Todas las herramientas») | Pendiente de la ronda en curso |
 | `PermissionTest` (aparte, sin permisos concedidos) | Abrir la cámara, denegar cámara y micrófono, ver el aviso y seguir editando | Ver «Permisos» |
 
 ### Flujo completo (`m_fullWorkflowSaveReopenExport`)
@@ -97,7 +99,23 @@ Esta prueba encontró tres fallos que una persona también habría sufrido. Al c
 | El emulador se caía en exportaciones con video | Decodificador del anfitrión del emulador | Desactivado en el emulador (no afecta a teléfonos) |
 | GIF más corto de lo debido (1,86 s en vez de 2 s) | Retardos truncados a centésimas | Redondeo sobre el tiempo acumulado |
 | Al abrir o cerrar un panel, la vista previa mostraba el fotograma anterior encogido en la esquina inferior izquierda | La zona de la vista previa cambia de tamaño; con el video en pausa el reproductor no dibuja otro fotograma y Android muestra el búfer viejo (`rejecting buffer … buffer{size=511x909}` en una superficie de 739×1313) | La superficie tiene un búfer de tamaño fijo, el del video (`SurfaceHolder.setFixedSize`), y Android lo escala a la vista. En la ronda 46911221197 no aparece ningún `rejecting buffer` |
+| Los paneles no se actualizaban tras un cambio (interruptores que no cambiaban, controles que no aparecían, cambios que deshacían otros) | Los paneles leían `vm.project.value` sin que Compose lo observara; con el omitido fuerte de Kotlin 2 el panel no se volvía a dibujar | `ObservedStateFlow`: el proyecto, la selección, la posición y el modo keyframe son también estado de Compose. Encontrado revisando el código, no por una prueba |
+| «Guardando…» no pasaba nunca a «Guardado» | El autoguardado escribía solo la copia de recuperación y no marcaba el proyecto como guardado | El proyecto se guarda de verdad 2 s después de cada cambio |
+| El asa blanca del recuadro de selección no hacía nada | Solo se dibujaba | Arrastrarla escala y gira el elemento alrededor de su centro |
+| Opciones sin efecto (revisión de todas las herramientas) | Modos de mezcla en videos, volteo de textos y stickers, color de emojis y de 10 formas, tamaño de la marca de texto, «Corregir aquí» del seguimiento (multiplicaba por 0), botón «Libre» del recorte, medidas de máscara que la forma no usa, canales de keyframe de otro tipo, «máquina de escribir» fuera de textos, estilo de progreso «Línea con etiquetas», sombra sin desenfoque, belleza de la cámara sin rostro detectado, música y efectos de IA que pedían un servicio en la nube | Cada una se implementó o se dejó de ofrecer donde no tiene efecto |
 | Invertir un video con audio fallaba a veces (`writeSampleData returned an error`) | Mientras esperaba la pista de audio, el video se guardaba en memoria; al arrancar el muxer se escribía primero la muestra actual (3,02 s) y después las anteriores, con tiempos hacia atrás (`Condition timestampUs >= 0LL failed for Video track`). Que fallara o no dependía del ritmo del hilo de escritura | Se escribe siempre lo pendiente antes de la muestra actual, y el audio se codifica antes que el video: espera en memoria el audio (pequeño) en lugar de todo el video, lo que además evita quedarse sin memoria con videos largos |
+
+### Proyecto del usuario (`p_userLikeProject`)
+
+Reproduce el proyecto con el que la vista previa falló en el teléfono del usuario (`ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED` a los 3,4 s): video vertical de 720×1280 dividido a los 3,4 s con transición de disolver, fuga de luz y resplandor en la pista de efectos de 2,3 a 5,3 s, texto y sticker emoji. Reproduce la vista previa capturando fotogramas con su tiempo exacto y la compara con dos exportaciones, con y sin efectos.
+
+Resultado en el emulador (ronda 46918952048): sin errores, la vista previa pasa del cambio de clip, y el fotograma a 2,93 s se parece a la exportación con efectos (diferencia media 3,6 sobre 255) mucho más que a la exportación sin ellos (22,4). Los efectos de la pista de efectos reciben los tiempos correctos (se activan a 2,3 s y se apagan a 5,3 s). **El fallo del teléfono no se reproduce en el emulador**: depende de su GPU o de sus decodificadores, y hace falta el informe de errores del teléfono para ver la causa.
+
+### Todas las herramientas (`AllToolsTest`)
+
+Crea un proyecto con un elemento de cada tipo (video e imagen en la pista principal, imagen superpuesta, texto, sticker emoji, sticker de forma, música y efecto) y, para cada uno y sin selección, ejecuta cada herramienta igual que la barra inferior (`onTool`). Comprueba que la app no se cierra ni sale de primer plano y que ningún panel queda en «Herramienta no disponible»; guarda una captura de cada panel. Deja fuera solo las que borran o mueven el clip (borrar, dividir, pasar a superposición), que ya cubren otras pruebas.
+
+Resultado: pendiente de la ronda en curso.
 
 ## Mover la vista previa (búsquedas)
 
@@ -110,9 +128,13 @@ Esta prueba encontró tres fallos que una persona también habría sufrido. Al c
 | ZairCut, 2 capas de imagen | 0 | 1 | 44, llega al final | 0, se detiene |
 | ZairCut, video + capa | 0 | 1 | 46, llega al final | 1, se detiene |
 
-En este emulador, `CompositionPlayer.seekTo` de Media3 1.11.1 no muestra fotogramas tras la búsqueda y deja la reproducción detenida, con o sin ZairCut. Preparar la composición en la posición nueva sí muestra el fotograma y permite reproducir hasta el final. El editor hace eso en todas las búsquedas (`PreviewController.restartAt`): en pausa, al arrastrar (agrupando movimientos cada 120 ms) y durante la reproducción, que se reanuda.
+En este emulador, `CompositionPlayer.seekTo` de Media3 1.11.1 no muestra fotogramas tras la búsqueda y deja la reproducción detenida, con o sin ZairCut. Preparar la composición en la posición nueva sí muestra el fotograma y permite reproducir hasta el final.
 
-Pendiente de comprobar en el teléfono: si `seekTo` funciona allí y cuánto tarda cada preparación en proyectos grandes (no se ha medido).
+Por eso el editor lo comprueba en cada dispositivo la primera vez que se mueve el cursor (`PreviewController.seekTo`): llama a `seekTo` en pausa y espera hasta 0,9 s a que se dibuje un fotograma. Si se dibuja, usa siempre `seekTo`, también mientras se arrastra la línea de tiempo (fotogramas reales, como mucho una búsqueda cada 50 ms) y con los botones de fotograma anterior y siguiente. Si no, prepara la composición en la posición (`restartAt`) y, mientras se arrastra, muestra el fotograma de la miniatura. El resultado de la comprobación queda en el informe de errores («seekTo dibuja fotogramas en este dispositivo: …»).
+
+Si el reproductor falla (por ejemplo `ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED`, como en el teléfono del usuario), el error completo con su cadena de causas va al informe de errores y la vista previa se vuelve a preparar sola hasta dos veces; reproducir o mover el cursor también la recupera.
+
+Pendiente de comprobar en el teléfono: si `seekTo` dibuja allí y cuánto tarda cada preparación en proyectos grandes.
 
 ## Permisos
 
@@ -131,7 +153,7 @@ Los demás permisos (lectura de medios al buscar originales movidos, micrófono 
 
 - **Teléfono real**: nada. Hay que instalar la APK en el S24 Ultra y recorrer los casos de la matriz.
 - **Cámara**: el emulador de CI no tiene cámara trasera; no se ha grabado video ni foto.
-- **Interfaz**: hay pruebas del flujo principal (galería → editar → dividir → exportar), de humo y de permisos. El pellizco para hacer zoom, recortar arrastrando los bordes, mover clips manteniendo pulsado, los gestos sobre la vista previa y la mayoría de los paneles no tienen prueba automática.
+- **Interfaz**: hay pruebas del flujo principal (galería → editar → dividir → exportar), de apertura de todas las herramientas, de humo y de permisos. Que cada control de cada panel cambie el resultado se revisó en el código (ver la tabla de problemas) pero no tiene prueba automática; tampoco el pellizco para hacer zoom, recortar arrastrando los bordes, mover clips manteniendo pulsado ni los gestos sobre la vista previa (asa de escalar y girar).
 - **IA en la nube** (Veo, ElevenLabs, fal.ai, servicio propio): sin claves en este entorno; clientes sin probar.
 - **Detección de rostros y retoque**: se ejecutan, pero los videos de prueba no tienen caras.
 - **HDR, H.265, 4K**: no probados; el emulador no tiene esos codificadores.
