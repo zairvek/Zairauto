@@ -255,7 +255,7 @@ class Exporter(private val context: Context) {
                     val b = r.getFrameAtTime(t, MediaMetadataRetriever.OPTION_CLOSEST) ?: break
                     val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
                     if (enc == null) enc = GifEncoder(os, b.width, b.height)
-                    enc!!.addFrame(px, (1000 / fps))
+                    enc!!.addFrame(px, 1000.0 / fps)
                     b.recycle()
                     t += step
                 }

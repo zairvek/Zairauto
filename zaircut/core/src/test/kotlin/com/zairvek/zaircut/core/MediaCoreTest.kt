@@ -170,6 +170,17 @@ class MediaCoreTest {
         assertTrue(abs(((px shr 16) and 0xFF) - 60) < 20)
     }
 
+    @Test fun gifDurationIsExactAtFifteenFps() {
+        val bos = ByteArrayOutputStream()
+        val enc = GifEncoder(bos, 4, 4)
+        repeat(30) { enc.addFrame(IntArray(16) { 0xFF336699.toInt() }, 1000.0 / 15) }
+        enc.finish()
+        val b = bos.toByteArray()
+        var totalCs = 0
+        for (i in 0 until b.size - 5) if (b[i] == 0x21.toByte() && b[i + 1] == 0xF9.toByte() && b[i + 2] == 4.toByte()) totalCs += (b[i + 4].toInt() and 0xFF) or ((b[i + 5].toInt() and 0xFF) shl 8)
+        assertEquals(200, totalCs)
+    }
+
     @Test fun colorIdentityAndLut() {
         val c = floatArrayOf(0.3f, 0.5f, 0.7f)
         ColorMath.apply(c, ColorAdjustments())

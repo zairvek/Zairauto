@@ -8,13 +8,23 @@ import java.io.OutputStream
  */
 class GifEncoder(private val out: OutputStream, private val width: Int, private val height: Int, private val loop: Boolean = true) {
     private var started = false
+    private var timeMs = 0.0
+    private var writtenCs = 0L
 
-    fun addFrame(argb: IntArray, delayMs: Int) {
+    fun addFrame(argb: IntArray, delayMs: Int) = addFrame(argb, delayMs.toDouble())
+
+    /**
+     * Añade un fotograma. GIF guarda el retardo en centésimas de segundo: se redondea sobre el
+     * tiempo acumulado para que la duración total sea exacta (p. ej. 15 FPS alterna 7 y 6 cs).
+     */
+    fun addFrame(argb: IntArray, delayMs: Double) {
         require(argb.size == width * height) { "Tamaño de fotograma incorrecto" }
         val (palette, indices) = quantize(argb)
         if (!started) { writeHeader(); started = true }
         // control gráfico: retardo en centésimas, sin borrar el fotograma anterior
-        val d = (delayMs / 10).coerceIn(2, 65535)
+        timeMs += delayMs
+        val d = (Math.round(timeMs / 10.0) - writtenCs).toInt().coerceIn(2, 65535)
+        writtenCs += d
         out.write(byteArrayOf(0x21, 0xF9.toByte(), 4, 0x04, (d and 0xFF).toByte(), (d shr 8).toByte(), 0, 0))
         // descriptor de imagen con paleta local de 256 colores
         out.write(0x2C)
