@@ -1,0 +1,99 @@
+# Pruebas y evidencias
+
+**Ninguna prueba se ha hecho en un teléfono real.** Todo lo que aquí figura como probado se ejecutó en un emulador Android dentro de GitHub Actions. El rendimiento, la cámara real, los códecs por hardware, el HDR y la sensación de uso en un Galaxy S24 Ultra están sin comprobar.
+
+## Dónde se ejecutan
+
+| Qué | Dónde | Detalle |
+|---|---|---|
+| Pruebas del núcleo (JVM) | GitHub Actions y en local (`ZAIRCUT_CORE_ONLY=1 ./gradlew :core:test`) | 50 pruebas JUnit |
+| Pruebas instrumentadas del motor y de la interfaz | Emulador en GitHub Actions (`.github/workflows/zaircut.yml`, trabajo `emulator-tests`) | Android 14 (API 34), imagen `google_apis` x86_64 (`sdk_gphone64_x86_64`), 4 GB de RAM, **GPU por software** (SwiftShader), decodificador del anfitrión desactivado |
+| Verificación de los archivos exportados con otro programa | Mismo trabajo, con `ffprobe` y `ffmpeg -f null` (decodificación completa) | Independiente de Android |
+| Prueba de permisos denegados | Mismo emulador, instalando la app sin conceder permisos (`tools/permission_test.sh`) | |
+
+Los medios de prueba se generan en CI con ffmpeg y espeak-ng: video 1280×720 a 30 FPS con tono de 440 Hz, video 640×360 con rotación de contenedor de 90°, video 640×360 a 60 FPS, video verde con un cuadrado rojo en movimiento (para chroma), foto 1080×1080, pista de clics a 120 BPM, frase en español sintetizada y la misma frase con ruido rosa.
+
+Cada ronda publica en la release `zaircut-pruebas` el archivo **`ZairCut-evidencias-emulador.zip`**, con el informe del dispositivo (`zaircut-report.json`), las exportaciones de prueba (MP4, M4A, GIF, PNG) y el logcat completo.
+
+## Núcleo (JVM): 50 de 50
+
+`TimelineOpsTest` (18), `MediaCoreTest` (19), `VisionTemplateTest` (13). Cubren: operaciones de línea de tiempo (insertar, dividir, recortar con desplazamiento, borrar tramos, duplicar, repetir, reordenar, mover entre pista principal y superposición, congelar, extraer audio, invertir, velocidad y curvas, duración en lote, deshacer/rehacer, recorte de proyecto, 300 operaciones aleatorias que conservan las invariantes); formato JSON versionado y rechazo de versiones futuras; keyframes y animaciones; SRT/VTT; segmentación de subtítulos y diferencias de texto (Edit Speech); detección de pulsos; reducción de ruido (mejora de SNR); normalización; ducking; WAV; GIF (decodificable y con duración exacta); color, HSL, LUT, corrección automática y transferencia de paleta; palabras clave y emojis; generadores de música y efectos; seguimiento Lucas-Kanade, estabilización, reencuadre, reconstrucción; Auto Cut; plantillas; coherencia de catálogos; cálculo de exportación; paquetes `.zcpkg` (ida y vuelta, protección contra rutas maliciosas) y reubicación de archivos movidos.
+
+## Emulador: motor, IA local e interfaz
+
+Resultado de la última ronda completa en CI (las pruebas se ejecutan en este orden; las de más riesgo, al final).
+
+| Prueba | Qué comprueba | Resultado y medidas |
+|---|---|---|
+| `a_lowStorageIsDetected` | Exportación de 2 horas con bitrate enorme: debe rechazarse antes de codificar, sin tocar el proyecto | OK |
+| `b_missingMediaDetected` | Un original borrado se detecta | OK |
+| `c_reverseDenoiseBeats` | Invertir un video (duración igual ±0,3 s), reducir ruido de un WAV, detectar el tempo de la pista de clics | OK. Tempo detectado: 117,5 BPM para 120 BPM. En el emulador la inversión tarda ~100 s para 4 s de video (decodificación por software fotograma a fotograma) |
+| `d_segmentationAndFacesRunOnDevice` | ML Kit: máscara de persona por fotograma y detección de rostros | OK. 21 máscaras generadas. **Rostros: 0**, porque los videos de prueba no tienen caras: la detección se ejecuta pero no queda validada |
+| `e_transcriptionSpanish` | Descarga el modelo Vosk español (39 MB) y transcribe la frase sintetizada | OK. Texto: «su prueba subtítulos automática en el editor» (frase original: «hola mundo esto es una prueba de subtitulos automaticos en el editor»). Con voz sintética el reconocimiento es parcial |
+| `f_engineFlags` | Registra el dispositivo y la configuración del motor | Google sdk_gphone64_x86_64, API 34 |
+| `g_diagnostics` | Exporta con Media3 sola (1 y 2 capas, video + imagen) y con el motor de ZairCut (1 imagen, 1 video) | OK, las cinco |
+| `h_sixtyFpsAndOrientation` | Exportar a 60 FPS un video de 60 FPS; exportar en 9:16 un video con rotación de contenedor | OK. 180 fotogramas en 3,008 s (59,8 FPS). Salida 360×640 vertical y con imagen |
+| `i_audioOnlyGifFrame` | Exportar solo audio (M4A), un GIF y un fotograma PNG | OK. M4A AAC de 9,97 s; GIF 480×480; PNG 720×720 que muestra el reloj del video en 00:00:01.000 |
+| `j_compositorOrder` | Una superposición roja debe quedar encima de la capa principal azul | OK. Centro #FF0000, borde #0000FF |
+| `k_keyframeTimestamps` | Superposición que empieza en 1 s con keyframes de posición: oculta antes, a la izquierda al empezar, a la derecha 1 s después | OK. Confirma que los efectos reciben tiempos de la secuencia (`EngineConfig.sequenceTimestamps = true`) |
+| `l_previewMatchesExport` | La vista previa (CompositionPlayer) reproduce la misma animación: fotogramas capturados con su tiempo exacto | OK. Fotogramas a 0,53 s, 1,33 s, 1,67 s y 2,30 s con la superposición donde corresponde |
+| `m_fullWorkflowSaveReopenExport` | Flujo completo (ver abajo) | OK |
+| `n_previewDiagnostics` | La vista previa avanza con Media3 sola y con ZairCut (imagen, video, dos capas) | OK |
+| `o_previewSeekDiagnostics` | Mover la vista previa con el video en pausa y durante la reproducción | Ver «Vista previa en pausa» |
+| `UiSmokeTest` | Abrir la app, crear un proyecto vacío, enviar la app a segundo plano y volver | OK |
+| `PermissionTest` (aparte, sin permisos concedidos) | Abrir la cámara, denegar cámara y micrófono, ver el aviso y seguir editando | Ver «Permisos» |
+
+### Flujo completo (`m_fullWorkflowSaveReopenExport`)
+
+Proyecto 9:16 a 720p con:
+
+- **Pista principal**: video 16:9 a 2× con conservación de tono, foto con transición de fundido a negro, video con rotación de contenedor con filtro y ajustes de color, video de 60 FPS con curva de velocidad de 0,5× a 2×.
+- **Capa 2**: video verde con chroma key, máscara elíptica con suavizado y keyframes de escala y rotación.
+- **Capa 3**: foto al 70 % de opacidad.
+- **Textos**: título con plantilla y animación, dos subtítulos importados de SRT, sticker 🔥.
+- **Audio**: dos pistas, música con fundidos y voz, con reducción automática de la música bajo la voz.
+- **Otros**: barra de progreso con 4 puntos y una pista de efectos con viñeta.
+
+La prueba guarda el proyecto, autoguarda una edición posterior (el título pasa a «ZairCut!»), simula un cierre, recupera el autoguardado, comprueba que es idéntico, guarda, cierra, reabre y exporta.
+
+Resultado: **MP4 de 10,03 s (esperado 10,02 s), 720×1280, H.264 a 30 FPS (301 fotogramas) y AAC estéreo a 44,1 kHz**. ffmpeg lo decodifica entero sin errores. Fotogramas revisados a 0,7 s, 1,5 s, 2,5 s, 3,2 s, 4,5 s, 6 s y 8,5 s:
+
+- Título «ZairCut!», recuperado del autoguardado.
+- Los dos subtítulos en sus tiempos.
+- Superposición con chroma, rotación y máscara.
+- Foto semitransparente y sticker.
+- Clip rotado con filtro y clip de 60 FPS con curva.
+- Barra de progreso de P1 a P4.
+
+En el emulador la exportación tarda unos 70 s.
+
+### Problemas encontrados por estas pruebas y corregidos
+
+| Problema | Causa | Corrección |
+|---|---|---|
+| Ninguna exportación con varias capas terminaba (bloqueo a los 25 s) | Cada clip compilaba el shader completo; en GPU por software, ~20 s por clip | Variantes del shader con solo las funciones y efectos que usa cada clip, compartidas por contexto GL; vigilancia de exportación de 60 s |
+| La vista previa fallaba con varias capas | CompositionPlayer usa por defecto un grafo de una sola entrada | `MultipleInputVideoGraph` en la vista previa |
+| La vista previa fallaba con cualquier video | CompositionPlayer exige la duración del archivo original de cada clip | `setDurationUs` en clips de video y audio |
+| La exportación se detenía al 90 % en un clip con curva de velocidad | El efecto experimental de Media3 consultaba la curva con tiempos de la secuencia, no del clip | API oficial `EditedMediaItem.setSpeed` (Media3 1.11), que además funciona en todas las capas de la vista previa |
+| Importar imágenes fallaba | Lectura de dimensiones incorrecta | Corregida |
+| El emulador se caía en exportaciones con video | Decodificador del anfitrión del emulador | Desactivado en el emulador (no afecta a teléfonos) |
+| GIF más corto de lo debido (1,86 s en vez de 2 s) | Retardos truncados a centésimas | Redondeo sobre el tiempo acumulado |
+
+## Vista previa en pausa
+
+En el emulador, `seekTo` con el reproductor en pausa no dibuja ningún fotograma, tampoco con Media3 sola y sin el motor de ZairCut (composición de imágenes, una o dos capas), y después la reproducción no avanza. Para no depender de eso, el editor prepara la composición en la nueva posición cuando está en pausa (`PreviewController.restartAt`); al arrastrar, agrupa los movimientos cada 120 ms. La comprobación de esta solución con imágenes y con video está en `o_previewSeekDiagnostics` (resultado en la sección siguiente cuando termine la ronda).
+
+## Permisos
+
+Todavía no pasa. En las rondas anteriores, el clic semántico de Compose sobre «Cámara» no navegó, y la pulsación real con UiAutomator sí abrió la petición del sistema; en otra ronda un aviso del sistema tapaba la app. La prueba ahora pulsa como un dedo y cierra avisos del sistema antes de seguir.
+
+## Qué no está probado
+
+- **Teléfono real**: nada. Hay que instalar la APK en el S24 Ultra y recorrer los casos de la matriz.
+- **Cámara**: el emulador de CI no tiene cámara trasera; no se ha grabado video ni foto.
+- **Interfaz**: solo la prueba de humo y la de permisos. La línea de tiempo táctil, los gestos en la vista previa y los paneles no tienen pruebas automáticas.
+- **IA en la nube** (Veo, ElevenLabs, fal.ai, servicio propio): sin claves en este entorno; clientes sin probar.
+- **Detección de rostros y retoque**: se ejecutan, pero los videos de prueba no tienen caras.
+- **HDR, H.265, 4K**: no probados; el emulador no tiene esos codificadores.
+- **Interrupciones de red** durante descargas de modelos o trabajos remotos: no simuladas.
+- **Copia en WebDAV**: sin servidor de prueba.
