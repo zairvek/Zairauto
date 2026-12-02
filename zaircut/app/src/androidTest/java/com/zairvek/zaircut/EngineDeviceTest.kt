@@ -149,7 +149,7 @@ class EngineDeviceTest {
      * Diagnóstico: separa si un bloqueo de exportación viene de Media3 en este dispositivo o del motor de ZairCut.
      * No afirma nada; deja los resultados en el informe y en logcat.
      */
-    @Test fun a0_diagnostics() {
+    @Test fun g_diagnostics() {
         val pres = listOf<androidx.media3.common.Effect>(androidx.media3.effect.Presentation.createForWidthAndHeight(640, 360, androidx.media3.effect.Presentation.LAYOUT_SCALE_TO_FIT))
         val d = JSONObject()
         d.put("media3_1_imagen", runRaw(androidx.media3.transformer.Composition.Builder(listOf(rawSeq(rawImage(0xFF0000FF, 1000, pres)))).build(), "m1"))
@@ -165,10 +165,11 @@ class EngineDeviceTest {
         val p2 = TimelineOps.insertIntoMain(newProject("diag video", 16, 9), listOf(land)).first
         d.put("zaircut_1_video", runCatching { Exporter(ctx).let { e -> runBlocking { e.export(p2, ExportRequest(ExportKind.VIDEO, 360, 30, fileName = "diag_zc2")) { } } }.toString().take(1500) }.getOrElse { it.toString() })
         report.put("diagnostico", d); saveReport()
+        assertTrue("Diagnóstico de exportación: ${d.toString(1)}", d.keys().asSequence().all { k -> d.getString(k).let { it.startsWith("OK") || it.startsWith("Done(") } })
     }
 
     /** Orden de capas: la superposición debe verse encima de la pista principal. */
-    @Test fun a_compositorOrder() {
+    @Test fun j_compositorOrder() {
         var p = newProject("orden")
         p = TimelineOps.insertIntoMain(p, listOf(colorAsset(0xFF0000FF)), null, 2_000_000).first
         val (p2, ov) = TimelineOps.addOverlay(p, colorAsset(0xFFFF0000), 0, 2_000_000)
@@ -200,7 +201,7 @@ class EngineDeviceTest {
      * Keyframes de una superposición que empieza a mitad del proyecto: averigua qué base de tiempos
      * reciben los efectos en la exportación (secuencia o clip) y comprueba que coincide con EngineConfig.
      */
-    @Test fun b_keyframeTimestamps() {
+    @Test fun k_keyframeTimestamps() {
         val original = EngineConfig.sequenceTimestamps
         val results = LinkedHashMap<String, List<Boolean>>()
         try {
@@ -219,7 +220,7 @@ class EngineDeviceTest {
     }
 
     /** Flujo completo: varios clips, 3 capas visuales, 2 pistas de audio, textos, subtítulos, máscaras, keyframes, velocidades. */
-    @Test fun c_fullWorkflowSaveReopenExport() {
+    @Test fun m_fullWorkflowSaveReopenExport() {
         val store = ProjectStore(ctx)
         var p = store.create("Flujo completo", CanvasSettings(9, 16, 720, 30))
         val (land, rot, sixty, green, photo, music, voice) = importAll("landscape.mp4", "portrait_rot.mp4", "sixty.mp4", "green.mp4", "photo.jpg", "music.m4a", "voice_es.wav").let { Seven(it) }
@@ -282,7 +283,7 @@ class EngineDeviceTest {
         assertTrue("No se ve el título", bright > 3)
     }
 
-    @Test fun d_audioOnlyGifFrame() {
+    @Test fun i_audioOnlyGifFrame() {
         var p = newProject("formatos", 1, 1)
         val (land, music) = importAll("landscape.mp4", "music.m4a").let { it[0] to it[1] }
         p = TimelineOps.insertIntoMain(p, listOf(land)).first
@@ -294,7 +295,7 @@ class EngineDeviceTest {
         report.put("audio_only", a.displayPath).put("gif", g.displayPath).put("frame", fr.displayPath); saveReport()
     }
 
-    @Test fun e_sixtyFpsAndOrientation() {
+    @Test fun h_sixtyFpsAndOrientation() {
         val (sixty, rot) = importAll("sixty.mp4", "portrait_rot.mp4").let { it[0] to it[1] }
         assertTrue(sixty.frameRate > 50f)
         // 60 FPS de un material de 60 FPS
@@ -315,7 +316,7 @@ class EngineDeviceTest {
         assertTrue("El video rotado no debe salir negro", lit > 20)
     }
 
-    @Test fun f_lowStorageIsDetected() {
+    @Test fun a_lowStorageIsDetected() {
         var p = newProject("espacio")
         p = TimelineOps.insertIntoMain(p, listOf(colorAsset(0xFF222222)), null, 7_200_000_000L).first
         // dos horas a un bitrate absurdo para simular falta de espacio: debe fallar antes de codificar y sin tocar el proyecto
@@ -324,7 +325,7 @@ class EngineDeviceTest {
         assertTrue(ProjectStore(ctx).exists(p.id))
     }
 
-    @Test fun g_missingMediaDetected() {
+    @Test fun b_missingMediaDetected() {
         val tmp = File(ctx.cacheDir, "temporal.mp4"); f("landscape.mp4").copyTo(tmp, true)
         val a = MediaImporter(ctx).import(Uri.fromFile(tmp), MediaOrigin.IMPORTED, false)
         val p = TimelineOps.insertIntoMain(newProject("faltante"), listOf(a)).first
@@ -334,7 +335,7 @@ class EngineDeviceTest {
         assertTrue("Debe detectarse el archivo borrado", !r.isAvailable(a))
     }
 
-    @Test fun h_reverseDenoiseBeats() = runBlocking {
+    @Test fun c_reverseDenoiseBeats() = runBlocking {
         val p = newProject("ia local")
         val files = ProjectFiles(ctx, p.id)
         val ai = LocalAi(ctx, MediaResolver(ctx, files))
@@ -349,7 +350,7 @@ class EngineDeviceTest {
         assertTrue("BPM ${beats.bpm}", abs(beats.bpm - 120f) < 8f || abs(beats.bpm - 60f) < 4f)
     }
 
-    @Test fun i_segmentationAndFacesRunOnDevice() = runBlocking {
+    @Test fun d_segmentationAndFacesRunOnDevice() = runBlocking {
         val p = newProject("mlkit")
         val files = ProjectFiles(ctx, p.id)
         val ai = LocalAi(ctx, MediaResolver(ctx, files))
@@ -364,7 +365,7 @@ class EngineDeviceTest {
     }
 
     /** Transcripción real con Vosk (descarga el modelo español, ~39 MB): requiere red. */
-    @Test fun j_transcriptionSpanish() = runBlocking {
+    @Test fun e_transcriptionSpanish() = runBlocking {
         val info = SpeechModels.forLang("es")!!
         if (!SpeechModels.installed(ctx, info)) runCatching { SpeechModels.download(ctx, info) { _, _ -> } }
         assumeTrue("Sin red para descargar el modelo", SpeechModels.installed(ctx, info))
@@ -381,7 +382,7 @@ class EngineDeviceTest {
      * Vista previa = exportación: reproduce el mismo proyecto con CompositionPlayer sobre un ImageReader,
      * busca a los mismos instantes y comprueba la animación. Averigua la base de tiempos del reproductor.
      */
-    @Test fun k_previewMatchesExport() {
+    @Test fun l_previewMatchesExport() {
         val original = EngineConfig.previewSequenceTimestamps
         val results = LinkedHashMap<String, List<Boolean>>()
         try {
@@ -445,7 +446,7 @@ class EngineDeviceTest {
         return { t -> captured[t] }
     }
 
-    @Test fun z_engineFlags() {
+    @Test fun f_engineFlags() {
         report.put("compositorTopFirst", EngineConfig.compositorTopFirst).put("sequenceTimestamps", EngineConfig.sequenceTimestamps).put("previewSequenceTimestamps", EngineConfig.previewSequenceTimestamps)
             .put("device", "${Build.MANUFACTURER} ${Build.MODEL} API ${Build.VERSION.SDK_INT} ${Build.SUPPORTED_ABIS.joinToString()}")
         saveReport()
