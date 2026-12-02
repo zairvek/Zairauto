@@ -11,6 +11,10 @@ on:
         description: "Solo el recorrido de pantallas (sin publicar APK ni pruebas completas)"
         type: boolean
         default: false
+      pruebas:
+        description: "Solo estas pruebas (clase o clase#método, separadas por comas); sin publicar"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -117,7 +121,7 @@ jobs:
         id: publish
         # un fallo al publicar no debe impedir las pruebas del emulador; el resultado final lo marca como fallo
         continue-on-error: true
-        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.solo_capturas != 'true')
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.solo_capturas != 'true' && github.event.inputs.pruebas == '')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -166,6 +170,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng > /dev/null
           mkdir -p zaircut/build/testmedia && cd zaircut/build/testmedia
           ffmpeg -v error -y -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=frequency=440:sample_rate=44100 -t 4 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest landscape.mp4
+          ffmpeg -v error -y -f lavfi -i testsrc2=size=720x1280:rate=30 -f lavfi -i sine=frequency=330:sample_rate=48000 -t 6 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest tall.mp4
           ffmpeg -v error -y -f lavfi -i testsrc=size=640x360:rate=30 -f lavfi -i sine=frequency=660:sample_rate=44100 -t 3 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest tmp_rot.mp4
           ffmpeg -v error -y -display_rotation 90 -i tmp_rot.mp4 -c copy portrait_rot.mp4 && rm tmp_rot.mp4
           ffmpeg -v error -y -f lavfi -i testsrc2=size=640x360:rate=60 -f lavfi -i sine=frequency=880:sample_rate=48000 -t 3 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest sixty.mp4
@@ -188,7 +193,7 @@ jobs:
       - name: Pruebas instrumentadas en emulador (API 34)
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          ZC_TEST_FILTER: ${{ github.event.inputs.solo_capturas == 'true' && '-Pandroid.testInstrumentationRunnerArguments.class=com.zairvek.zaircut.ScreenTour,com.zairvek.zaircut.UiFlowTest' || '' }}
+          ZC_TEST_FILTER: ${{ github.event.inputs.solo_capturas == 'true' && '-Pandroid.testInstrumentationRunnerArguments.class=com.zairvek.zaircut.ScreenTour,com.zairvek.zaircut.UiFlowTest' || (github.event.inputs.pruebas != '' && format('-Pandroid.testInstrumentationRunnerArguments.class={0}', github.event.inputs.pruebas) || '') }}
         with:
           api-level: 34
           target: google_apis
@@ -232,7 +237,7 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-          EVID_NAME: ${{ github.event.inputs.solo_capturas == 'true' && 'ZairCut-capturas.zip' || 'ZairCut-evidencias-emulador.zip' }}
+          EVID_NAME: ${{ (github.event.inputs.solo_capturas == 'true' || github.event.inputs.pruebas != '') && 'ZairCut-capturas.zip' || 'ZairCut-evidencias-emulador.zip' }}
         working-directory: zaircut/build
         run: |
           [ -d evidence ] || exit 0

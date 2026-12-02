@@ -41,8 +41,10 @@ object DiagLog {
                 val keep = f.readText().takeLast((MAX_BYTES / 2).toInt())
                 f.writeText("…\n$keep")
             }
-            val stack = t?.let { val sw = StringWriter(); it.printStackTrace(PrintWriter(sw)); "\n" + sw.toString().lines().take(25).joinToString("\n") } ?: ""
-            f.appendText("${fmt.format(Date())} $level [$area] $msg$stack\n")
+            // primero la cadena de causas completa (el motivo real suele estar en la última), después la pila
+            val causes = t?.let { generateSequence(it) { c -> c.cause?.takeIf { it !== c } }.take(10).joinToString("") { c -> "\n  causa: ${c.javaClass.name}: ${c.message}" } } ?: ""
+            val stack = t?.let { val sw = StringWriter(); it.printStackTrace(PrintWriter(sw)); "\n" + sw.toString().lines().take(40).joinToString("\n") } ?: ""
+            f.appendText("${fmt.format(Date())} $level [$area] $msg$causes$stack\n")
         }
     }
 

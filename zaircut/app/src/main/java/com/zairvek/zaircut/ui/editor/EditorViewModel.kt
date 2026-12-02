@@ -27,6 +27,7 @@ import com.zairvek.zaircut.engine.PreviewController
 import com.zairvek.zaircut.engine.ProjectFiles
 import com.zairvek.zaircut.engine.VoiceActivity
 import com.zairvek.zaircut.ui.common.Tr
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -43,9 +44,9 @@ data class BusyTask(val title: String, val progress: Float = -1f, val detail: St
 @UnstableApi
 class EditorViewModel(app: Application) : AndroidViewModel(app) {
     val container: AppContainer = (app as ZairCutApp).container
-    private val _project = MutableStateFlow<Project?>(null)
+    private val _project = com.zairvek.zaircut.ui.common.ObservedStateFlow<Project?>(null)
     val project: StateFlow<Project?> = _project
-    val selection = MutableStateFlow<String?>(null)
+    val selection = com.zairvek.zaircut.ui.common.ObservedStateFlow<String?>(null)
     val panel = MutableStateFlow<String?>(null)
     val message = MutableStateFlow<String?>(null)
     val busy = MutableStateFlow<BusyTask?>(null)
@@ -54,7 +55,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     val canRedo = MutableStateFlow(false)
     val dirty = MutableStateFlow(false)
     /** Modo keyframe: los cambios de transformación crean keyframes en el cursor. */
-    val keyframeMode = MutableStateFlow(false)
+    val keyframeMode = com.zairvek.zaircut.ui.common.ObservedStateFlow(false)
     val recovered = MutableStateFlow(false)
 
     private val history = History()
@@ -69,7 +70,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     val position: StateFlow<Long> get() = preview.positionUs
     /** Posición mientras se arrastra la línea de tiempo (la vista previa muestra un fotograma rápido). */
-    val scrub = MutableStateFlow<Long?>(null)
+    val scrub = com.zairvek.zaircut.ui.common.ObservedStateFlow<Long?>(null)
     val current: Project get() = _project.value ?: error("Proyecto no cargado")
     val selectedClip: Pair<Track, Clip>? get() = selection.value?.let { _project.value?.findClip(it) }
 
@@ -90,10 +91,18 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 checkMissing()
             }
             autosaveJob = launch {
-                while (isActive) {
-                    delay(autosaveSeconds.coerceIn(5, 300) * 1000L)
-                    val p = _project.value
-                    if (p != null && dirty.value) withContext(Dispatchers.IO) { runCatching { container.projects.autosave(p) } }
+                // Se guarda de verdad (archivo del proyecto, escritura atómica) unos segundos después del último
+                // cambio. Antes solo se escribía la copia de recuperación y la etiqueta se quedaba en «Guardando…».
+                // cada edición publica un proyecto nuevo: collectLatest reinicia la espera con cada cambio
+                _project.collectLatest { cur ->
+                    if (cur == null || !dirty.value) return@collectLatest
+                    delay(2000)
+                    val p = _project.value ?: return@collectLatest
+                    if (!dirty.value) return@collectLatest
+                    val ok = withContext(Dispatchers.IO) { runCatching { container.projects.save(p) } }
+                    ok.exceptionOrNull()?.let { com.zairvek.zaircut.data.DiagLog.error("GUARDAR", "No se pudo guardar el proyecto", it) }
+                    // solo se marca como guardado si no hubo otro cambio mientras se escribía
+                    if (ok.isSuccess && _project.value === p) dirty.value = false
                 }
             }
         }
@@ -145,14 +154,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setExportSettings(export: com.zairvek.zaircut.core.model.ExportSettings) {
         val p = _project.value ?: return
         if (p.export == export) return
-        _project.value = p.copy(export = export, modifiedAtMs = System.currentTimeMillis())
         dirty.value = true
+        _project.value = p.copy(export = export, modifiedAtMs = System.currentTimeMillis())
     }
     fun liveClip(clipId: String, f: (Clip) -> Clip) = live { TimelineOps.updateClip(it, clipId, f) }
 
     private fun set(p: Project, live: Boolean = false) {
+        dirty.value = true // antes que el proyecto: el guardado automático lo comprueba al recibir el cambio
         _project.value = p.copy(modifiedAtMs = System.currentTimeMillis())
-        dirty.value = true
         updateFlags()
         if (selection.value != null && p.findClip(selection.value!!) == null) selection.value = null
         // los cambios en vivo (deslizadores, gestos) esperan a que el dedo se detenga antes de preparar
@@ -161,8 +170,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun updateFlags() { canUndo.value = history.canUndo; canRedo.value = history.canRedo }
 
-    fun undo() { val p = _project.value ?: return; history.undo(p)?.let { liveBase = null; _project.value = it; dirty.value = true; updateFlags(); refreshPreview(); message.value = Tr.t("Deshecho", "Undone") } }
-    fun redo() { val p = _project.value ?: return; history.redo(p)?.let { liveBase = null; _project.value = it; dirty.value = true; updateFlags(); refreshPreview() } }
+    fun undo() { val p = _project.value ?: return; history.undo(p)?.let { liveBase = null; dirty.value = true; _project.value = it; updateFlags(); refreshPreview(); message.value = Tr.t("Deshecho", "Undone") } }
+    fun redo() { val p = _project.value ?: return; history.redo(p)?.let { liveBase = null; dirty.value = true; _project.value = it; updateFlags(); refreshPreview() } }
 
     fun save(silent: Boolean = false) = viewModelScope.launch {
         val p = _project.value ?: return@launch
@@ -282,19 +291,23 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun isCancelled(): Boolean = job?.isActive == false
 
     /**
-     * Arrastrar (scrubbing = true) solo mueve el cursor y muestra un fotograma rápido; al soltar se
+     * Arrastrar (scrubbing = true): si el reproductor dibuja al buscar en este dispositivo, se ven los fotogramas
+     * reales mientras se arrastra; si no (emulador), se muestra el fotograma de la miniatura y al soltar se
      * prepara el reproductor en esa posición una sola vez.
      */
     fun seek(us: Long, scrubbing: Boolean = false) {
         if (scrubbing) {
             if (preview.playing.value) preview.pause()
-            scrub.value = us
-            preview.showPosition(us)
+            if (preview.canScrubLive) { scrub.value = null; preview.scrubTo(us) }
+            else { scrub.value = us; preview.showPosition(us) }
         } else {
             scrub.value = null
             preview.seekTo(us)
         }
     }
+
+    /** Fotograma anterior (-1) o siguiente (1). */
+    fun stepFrame(dir: Int) { scrub.value = null; preview.stepFrame(dir) }
 
     fun closeEditor() {
         val p = _project.value

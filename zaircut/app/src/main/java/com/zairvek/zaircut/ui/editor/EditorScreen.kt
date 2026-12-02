@@ -69,6 +69,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -190,24 +191,29 @@ fun EditorScreen(projectId: String, preferAutosave: Boolean) {
                 }
             }
             val transport: @Composable () -> Unit = {
-                Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                // tiempo · [fotograma anterior] [reproducir] [fotograma siguiente] · deshacer, rehacer, keyframe, pantalla completa
+                Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(TimeFormat.short(position), style = MaterialTheme.typography.labelLarge)
                         Text(" / ${TimeFormat.short(p.durationUs)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    IconButton(onClick = vm::undo, enabled = canUndo) { Icon(Icons.AutoMirrored.Filled.Undo, t("Deshacer", "Undo")) }
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { vm.stepFrame(-1) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.SkipPrevious, t("Fotograma anterior", "Previous frame")) }
                     IconButton(onClick = { vm.preview.toggle() }, modifier = Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.onSurface)) { Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) t("Pausa", "Pause") else t("Reproducir", "Play"), tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(28.dp)) }
-                    IconButton(onClick = vm::redo, enabled = canRedo) { Icon(Icons.AutoMirrored.Filled.Redo, t("Rehacer", "Redo")) }
-                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
+                    IconButton(onClick = { vm.stepFrame(1) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.SkipNext, t("Fotograma siguiente", "Next frame")) }
+                    Spacer(Modifier.weight(1f))
+                    Row(horizontalArrangement = Arrangement.End) {
+                        IconButton(onClick = vm::undo, enabled = canUndo, modifier = Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Filled.Undo, t("Deshacer", "Undo"), Modifier.size(20.dp)) }
+                        IconButton(onClick = vm::redo, enabled = canRedo, modifier = Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Filled.Redo, t("Rehacer", "Redo"), Modifier.size(20.dp)) }
                         val sel = vm.selectedClip
                         if (sel != null && sel.second.kind != ClipKind.EFFECT) {
                             val local = position - sel.second.startUs
                             val hasKf = sel.second.visual.keyframes.allTimes().any { kotlin.math.abs(it - local) < 40_000 }
-                            IconButton(onClick = { toggleKeyframe(vm, sel.second, position) }) {
-                                Icon(Icons.Filled.Diamond, t("Añadir o quitar keyframe", "Add or remove keyframe"), tint = if (hasKf) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                            IconButton(onClick = { toggleKeyframe(vm, sel.second, position) }, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Filled.Diamond, t("Añadir o quitar keyframe", "Add or remove keyframe"), Modifier.size(20.dp), tint = if (hasKf) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                             }
                         }
-                        IconButton(onClick = { fullscreen = !fullscreen }) { Icon(if (fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen, t("Pantalla completa", "Full screen")) }
+                        IconButton(onClick = { fullscreen = !fullscreen }, modifier = Modifier.size(36.dp)) { Icon(if (fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen, t("Pantalla completa", "Full screen"), Modifier.size(22.dp)) }
                     }
                 }
             }
@@ -381,20 +387,48 @@ private fun PreviewSurface(vm: EditorViewModel, p: Project, selection: String?, 
             val st = ClipStateEvaluator.evaluate(c, local, includeAnimations = false)
             // tamaño aproximado del elemento en fracciones del lienzo
             val (fw, fh) = itemSize(p, c)
+            // el gesto se crea una vez por clip: lee siempre la posición y el estado actuales
+            val pos by rememberUpdatedState(position)
+            val geo by rememberUpdatedState(Triple(st, fw, fh))
             Canvas(Modifier.fillMaxSize().pointerInput(c.id) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val w = size.width.toFloat(); val h = size.height.toFloat()
+                    val (s0, fw0, fh0) = geo
+                    val center = Offset(s0.x * w, s0.y * h)
+                    val handle = center + rotateBy(Offset(fw0 * s0.scale * w / 2, fh0 * s0.scale * h / 2), s0.rotation)
                     var changed = false
-                    do {
-                        val ev = awaitPointerEvent()
-                        val pan = ev.calculatePan(); val zoom = ev.calculateZoom(); val rot = ev.calculateRotation()
-                        if (pan != Offset.Zero || zoom != 1f || rot != 0f) {
-                            changed = true
-                            val w = size.width.toFloat(); val h = size.height.toFloat()
-                            vm.liveClip(c.id) { cl -> applyTransformDelta(cl, position - cl.startUs, pan.x / w, pan.y / h, zoom, rot, vm.keyframeMode.value) }
-                            ev.changes.forEach { it.consume() }
+                    if ((down.position - handle).getDistance() < 36.dp.toPx()) {
+                        // asa blanca: arrastrarla escala y gira el elemento alrededor de su centro
+                        var prev = down.position
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!ch.pressed) break
+                            val v0 = prev - center; val v1 = ch.position - center
+                            if (v0.getDistance() > 4f && v1.getDistance() > 4f && ch.position != prev) {
+                                val zoom = v1.getDistance() / v0.getDistance()
+                                var rot = Math.toDegrees(kotlin.math.atan2(v1.y, v1.x).toDouble() - kotlin.math.atan2(v0.y, v0.x).toDouble()).toFloat()
+                                if (rot > 180f) rot -= 360f
+                                if (rot < -180f) rot += 360f
+                                changed = true
+                                vm.liveClip(c.id) { cl -> applyTransformDelta(cl, pos - cl.startUs, 0f, 0f, zoom, rot, vm.keyframeMode.value) }
+                            }
+                            prev = ch.position
+                            ch.consume()
                         }
-                    } while (ev.changes.any { it.pressed })
+                    } else {
+                        // un dedo mueve; dos dedos escalan y giran
+                        do {
+                            val ev = awaitPointerEvent()
+                            val pan = ev.calculatePan(); val zoom = ev.calculateZoom(); val rot = ev.calculateRotation()
+                            if (pan != Offset.Zero || zoom != 1f || rot != 0f) {
+                                changed = true
+                                vm.liveClip(c.id) { cl -> applyTransformDelta(cl, pos - cl.startUs, pan.x / w, pan.y / h, zoom, rot, vm.keyframeMode.value) }
+                                ev.changes.forEach { it.consume() }
+                            }
+                        } while (ev.changes.any { it.pressed })
+                    }
                     if (changed) vm.commit(Tr.t("Transformar", "Transform"))
                 }
             }) {
@@ -403,11 +437,22 @@ private fun PreviewSurface(vm: EditorViewModel, p: Project, selection: String?, 
                 val bw = fw * st.scale * w; val bh = fh * st.scale * h
                 rotate(st.rotation, Offset(cx, cy)) {
                     drawRect(Color.White, Offset(cx - bw / 2, cy - bh / 2), androidx.compose.ui.geometry.Size(bw, bh), style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f))))
-                    drawCircle(if (kfMode) Color(0xFFFFD400) else Color.White, 6.dp.toPx(), Offset(cx + bw / 2, cy + bh / 2))
+                    // asa de escalar y girar: círculo con borde para que se vea sobre fondos claros
+                    val hc = Offset(cx + bw / 2, cy + bh / 2)
+                    drawCircle(Color.Black.copy(alpha = 0.45f), 13.dp.toPx(), hc)
+                    drawCircle(if (kfMode) Color(0xFFFFD400) else Color.White, 11.dp.toPx(), hc)
+                    drawArc(Color.Black, 200f, 230f, false, Offset(hc.x - 5.dp.toPx(), hc.y - 5.dp.toPx()), androidx.compose.ui.geometry.Size(10.dp.toPx(), 10.dp.toPx()), style = Stroke(1.8.dp.toPx()))
                 }
             }
         }
     }
+}
+
+/** Gira un vector [deg] grados en el sentido de las agujas del reloj (coordenadas de pantalla, y hacia abajo). */
+fun rotateBy(v: Offset, deg: Float): Offset {
+    val r = Math.toRadians(deg.toDouble())
+    val c = kotlin.math.cos(r).toFloat(); val s = kotlin.math.sin(r).toFloat()
+    return Offset(v.x * c - v.y * s, v.x * s + v.y * c)
 }
 
 /** Tamaño base aproximado de un elemento (para el recuadro de selección). */

@@ -177,8 +177,16 @@ class ClipRenderProgram(private val spec: ClipRenderSpec) : BaseGlShaderProgram(
         GLES20.glUniformMatrix3fv(u("uBgImgXf"), 1, false, id, 0)
     }
 
+    private var lastActive: List<String>? = null
+
     private fun drawAdjustment(ptsUs: Long) {
         val active = spec.timedEffects.filter { ptsUs >= it.startUs && ptsUs < it.endUs }.take(4)
+        // registro solo cuando cambia el conjunto activo: deja ver qué tiempos recibe la capa de ajuste
+        val names = active.map { it.effectId }
+        if (names != lastActive) {
+            lastActive = names
+            android.util.Log.i("zaircut-fx", "capa de ajuste: pts=$ptsUs µs, activos=$names, tramos=${spec.timedEffects.map { "${it.effectId}@${it.startUs}-${it.endUs}" }}")
+        }
         val ids = FloatArray(4) { -1f }; val ins = FloatArray(4); val sps = FloatArray(4)
         active.forEachIndexed { i, e -> ids[i] = Effects.index(e.effectId).toFloat(); ins[i] = e.intensity; sps[i] = e.speed }
         GLES20.glUniform1fv(u("uFx"), 4, ids, 0)

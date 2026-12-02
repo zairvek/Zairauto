@@ -90,7 +90,7 @@ class EngineDeviceTest {
             androidx.media3.effect.DebugTraceUtil.enableTracing = true
             media = File(ctx.cacheDir, "testmedia").apply { mkdirs() }
             val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
-            for (name in listOf("landscape.mp4", "portrait_rot.mp4", "sixty.mp4", "green.mp4", "photo.jpg", "music.m4a", "voice_es.wav", "noisy.wav")) {
+            for (name in listOf("landscape.mp4", "tall.mp4", "portrait_rot.mp4", "sixty.mp4", "green.mp4", "photo.jpg", "music.m4a", "voice_es.wav", "noisy.wav")) {
                 val pfd = ui.executeShellCommand("cat /data/local/tmp/zc/$name")
                 val out = File(media, name)
                 android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).use { i -> out.outputStream().use { i.copyTo(it) } }
@@ -618,6 +618,68 @@ class EngineDeviceTest {
             assertTrue("[$name] Preparar en una posición debe mostrar el fotograma: ${d.toString(1)}", r.getInt("preparar_en_posicion_fotogramas") >= 1)
             assertTrue("[$name] Después debe reproducir hasta el final: ${d.toString(1)}", r.getBoolean("reproducir_despues_llega_al_final"))
         }
+    }
+
+    /** Diferencia media por canal (0–255) entre dos fotogramas, reducidos a 72×128. */
+    private fun meanDiff(a: Bitmap, b: Bitmap): Double {
+        val x = Bitmap.createScaledBitmap(a, 72, 128, true); val y = Bitmap.createScaledBitmap(b, 72, 128, true)
+        var sum = 0L
+        for (j in 0 until 128) for (i in 0 until 72) {
+            val p = x.getPixel(i, j); val q = y.getPixel(i, j)
+            sum += abs(((p shr 16) and 0xFF) - ((q shr 16) and 0xFF)) + abs(((p shr 8) and 0xFF) - ((q shr 8) and 0xFF)) + abs((p and 0xFF) - (q and 0xFF))
+        }
+        return sum / (72.0 * 128 * 3)
+    }
+
+    /**
+     * Proyecto como el que falló en el teléfono del usuario: video vertical dividido en dos con transición,
+     * dos efectos de capa (fuga de luz y resplandor), texto y sticker. La vista previa debe reproducirlo sin
+     * error pasando por el cambio de clip, los efectos deben verse en la vista previa (el fotograma se parece
+     * más a la exportación con efectos que a la exportación sin ellos) y el proyecto debe exportarse.
+     */
+    @Test fun p_userLikeProject() {
+        val tall = importAll("tall.mp4").first()
+        fun build(name: String, withFx: Boolean): Project {
+            var p = newProject(name, 9, 16)
+            p = TimelineOps.insertIntoMain(p, listOf(tall)).first
+            val (p2, _, right) = TimelineOps.split(p, p.mainTrack.clips.first().id, 3_400_000)
+            p = TimelineOps.setTransition(p2, right, com.zairvek.zaircut.core.model.TransitionSpec("dissolve", 500_000))
+            if (withFx) {
+                p = TimelineOps.addEffectClip(p, "light_leak", 2_300_000, 3_000_000, 0.9f).first
+                p = TimelineOps.addEffectClip(p, "glow", 2_300_000, 3_000_000, 0.9f).first
+            }
+            p = TimelineOps.addText(p, "xd", 4_200_000, 1_500_000).first
+            p = TimelineOps.addSticker(p, "emoji:😂", 3_000_000, 2_000_000).first
+            return p
+        }
+        val withFx = build("como el usuario", true)
+        val targets = listOf(1_000_000L, 2_900_000L, 3_600_000L, 4_500_000L)
+        val frames = previewFrames(withFx, 360, 640, targets)
+        val error = report.optString("preview_error")
+        val r = JSONObject().put("error_vista_previa", error).put("fotogramas", frames.mapValues { it.value.first }.toString())
+        // exportaciones de referencia, con y sin efectos
+        val dFx = export(withFx, ExportRequest(ExportKind.VIDEO, 360, 30, fileName = "test_usuario_efectos"))
+        val dNo = export(build("como el usuario sin efectos", false), ExportRequest(ExportKind.VIDEO, 360, 30, fileName = "test_usuario_sin_efectos"))
+        val pv = frames[2_900_000L]
+        var visible: Boolean? = null
+        if (pv != null) {
+            val (pts, bmp) = pv
+            val eFx = frame(dFx.uri, pts); val eNo = frame(dNo.uri, pts)
+            val toFx = meanDiff(bmp, eFx); val toNo = meanDiff(bmp, eNo); val fxEffect = meanDiff(eFx, eNo)
+            r.put("t", pts).put("vista_previa_vs_exportacion_con_efectos", toFx).put("vista_previa_vs_exportacion_sin_efectos", toNo).put("efecto_en_exportacion", fxEffect)
+            visible = toFx < toNo
+            // capturas para revisar a ojo
+            for ((n, b) in listOf("vista_previa" to bmp, "exportada_con_efectos" to eFx, "exportada_sin_efectos" to eNo)) {
+                val v = ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, "usuario_$n.png"); put(MediaStore.MediaColumns.MIME_TYPE, "image/png"); put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/ZairCut") }
+                ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v)?.let { u -> ctx.contentResolver.openOutputStream(u)?.use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+            }
+        }
+        r.put("efectos_visibles_en_vista_previa", visible.toString())
+        report.put("proyecto_usuario", r); saveReport()
+        android.util.Log.i("zaircut-test", "proyecto del usuario: $r")
+        assertTrue("La vista previa falló: $r", error.isEmpty())
+        assertTrue("La vista previa no pasó del cambio de clip (3,4 s): $r", frames[3_600_000L] != null && frames[4_500_000L] != null)
+        assertTrue("Los efectos no se ven en la vista previa: $r", visible == true)
     }
 
     @Test fun f_engineFlags() {
