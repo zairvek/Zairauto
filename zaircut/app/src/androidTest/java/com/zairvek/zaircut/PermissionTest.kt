@@ -51,24 +51,30 @@ class PermissionTest {
         rule.waitUntil(15_000) { rule.onAllNodes(exact("Cámara", "Camera")).fetchSemanticsNodes().isNotEmpty() }
         val dev = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         val denyRes = Pattern.compile("com\\.(google\\.)?android\\.permissioncontroller:id/permission_deny.*")
+        // el identificador del botón cambia entre imágenes del sistema: se busca también por su texto
+        val denyText = Pattern.compile("(?i)don.t allow|no permitir|deny")
+        fun denyButton() = dev.findObject(By.res(denyRes)) ?: dev.findObject(By.text(denyText))
         fun screenTexts() = runCatching { dev.findObjects(By.textContains("")).mapNotNull { it.text }.filter { it.isNotBlank() }.take(25) }.getOrDefault(emptyList())
         fun onCameraScreen() = rule.onAllNodes(contains("permiso de cámara", "camera permission")).fetchSemanticsNodes().isNotEmpty()
         dismissSystemDialogs(dev)
         // 1) navegar a la cámara (clic de Compose y, si no cambia la pantalla, pulsación real)
         rule.onAllNodes(exact("Cámara", "Camera")).onFirst().performClick()
-        var navigated = runCatching { rule.waitUntil(10_000) { onCameraScreen() || dev.hasObject(By.res(denyRes)) }; true }.getOrDefault(false)
+        var navigated = runCatching { rule.waitUntil(10_000) { onCameraScreen() || denyButton() != null }; true }.getOrDefault(false)
         if (!navigated) {
             android.util.Log.i("zaircut-test", "Tras el clic de Compose sigue el inicio. Textos: ${screenTexts()}")
             dismissSystemDialogs(dev)
             runCatching { dev.findObject(By.text(Pattern.compile("C[áa]mara|Camera")))?.click() }
-            navigated = runCatching { rule.waitUntil(10_000) { onCameraScreen() || dev.hasObject(By.res(denyRes)) }; true }.getOrDefault(false)
+            navigated = runCatching { rule.waitUntil(10_000) { onCameraScreen() || denyButton() != null }; true }.getOrDefault(false)
         }
         android.util.Log.i("zaircut-test", "Pantalla de cámara: $navigated. Primer plano: ${dev.currentPackageName}. Textos: ${screenTexts()}")
         assertTrue("No se abrió la pantalla de cámara", navigated)
         // 2) diálogo del sistema: denegar cámara y micrófono
         var dialogs = 0
         repeat(2) {
-            dev.wait(Until.findObject(By.res(denyRes)), 10_000)?.let { runCatching { it.click() }; dialogs++; Thread.sleep(800) }
+            val deadline = System.currentTimeMillis() + 10_000
+            var b = denyButton()
+            while (b == null && System.currentTimeMillis() < deadline) { Thread.sleep(250); b = denyButton() }
+            b?.let { runCatching { it.click() }; dialogs++; Thread.sleep(1000) }
         }
         android.util.Log.i("zaircut-test", "Diálogos de permiso denegados: $dialogs. Textos: ${screenTexts()}")
         assertTrue("No apareció el diálogo de permisos del sistema", dialogs >= 1)
