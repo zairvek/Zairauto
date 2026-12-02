@@ -84,8 +84,12 @@ class ScreenTour {
         ActivityScenario.launch(MainActivity::class.java).use {
             Thread.sleep(2500); shot("01_inicio")
             if (clickText("Nuevo proyecto", "New project")) { shot("02_nuevo_proyecto"); dev.pressBack() }
-            for ((i, tab) in listOf(listOf("Plantillas", "Templates"), listOf("Recursos", "Library"), listOf("IA", "AI"), listOf("Ajustes", "Settings")).withIndex()) {
+            for ((i, tab) in listOf(listOf("Plantillas", "Templates"), listOf("IA", "AI"), listOf("Recursos", "Library")).withIndex()) {
                 if (clickText(*tab.toTypedArray())) shot("03_inicio_pestaña_${i + 1}")
+            }
+            if (clickText("Inicio", "Home")) {
+                runCatching { rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Ajustes") or androidx.compose.ui.test.hasContentDescription("Settings")).onFirst().performClick() }
+                shot("04_ajustes")
             }
         }
         val open = Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_PROJECT, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -95,10 +99,15 @@ class ScreenTour {
             val w = dev.displayWidth; val h = dev.displayHeight
             for (y in listOf(0.62, 0.68, 0.74, 0.80)) { dev.click((w * 0.55).toInt(), (h * y).toInt()); Thread.sleep(700) }
             shot("11_editor_toque_linea_tiempo")
-            for ((i, tool) in listOf(listOf("Velocidad", "Speed"), listOf("Texto", "Text"), listOf("Filtros", "Filters"), listOf("Audio", "Audio")).withIndex()) {
-                if (clickText(*tool.toTypedArray())) { shot("12_panel_${i + 1}_${tool[0]}"); dev.pressBack(); Thread.sleep(500) }
+            if (clickText("Editar", "Edit")) shot("12_herramientas_del_clip")
+            for ((i, tool) in listOf(listOf("Color", "Color"), listOf("Animar", "Animate")).withIndex()) {
+                if (clickText(*tool.toTypedArray())) { shot("13_grupo_${i + 1}_${tool[0]}"); clickText("Volver", "Back"); Thread.sleep(500) }
             }
-            if (clickText("Exportar", "Export")) shot("13_exportar")
+            clickText("Listo", "Done"); Thread.sleep(500) // quitar la selección
+            for ((i, grp) in listOf(listOf("Audio", "Audio"), listOf("Texto", "Text"), listOf("Filtros", "Filters")).withIndex()) {
+                if (clickText(*grp.toTypedArray())) { shot("14_categoria_${i + 1}_${grp[0]}"); clickText("Volver", "Back"); Thread.sleep(500) }
+            }
+            if (clickText("Exportar", "Export")) shot("15_exportar")
         }
     }
 }

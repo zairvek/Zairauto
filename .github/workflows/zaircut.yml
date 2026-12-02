@@ -167,7 +167,7 @@ jobs:
       - name: Pruebas instrumentadas en emulador (API 34)
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          ZC_TEST_FILTER: ${{ github.event.inputs.solo_capturas == 'true' && '-Pandroid.testInstrumentationRunnerArguments.class=com.zairvek.zaircut.ScreenTour' || '' }}
+          ZC_TEST_FILTER: ${{ github.event.inputs.solo_capturas == 'true' && '-Pandroid.testInstrumentationRunnerArguments.class=com.zairvek.zaircut.ScreenTour,com.zairvek.zaircut.UiFlowTest' || '' }}
         with:
           api-level: 34
           target: google_apis
