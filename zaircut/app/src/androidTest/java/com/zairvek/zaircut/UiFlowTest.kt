@@ -63,7 +63,15 @@ class UiFlowTest {
 
     private fun has(vararg t: String) = rule.onAllNodes(t.map { hasText(it) }.reduce { a, b -> a or b }).fetchSemanticsNodes().isNotEmpty()
     private fun waitFor(ms: Long, vararg t: String): Boolean = runCatching { rule.waitUntil(ms) { has(*t) }; true }.getOrDefault(false)
-    private fun click(vararg t: String) = rule.onAllNodes(t.map { hasText(it) }.reduce { a, b -> a or b }).onFirst().performClick()
+    private fun click(vararg t: String) {
+        // reintento: en el emulador a veces un aviso del sistema roba el foco y falla la inyección del toque
+        repeat(3) { attempt ->
+            val ok = runCatching { rule.onAllNodes(t.map { hasText(it) }.reduce { a, b -> a or b }).onFirst().performClick() }.isSuccess
+            if (ok) return
+            log("Reintento de toque en ${t.first()} (${attempt + 1})"); dismissSystemDialogs(); Thread.sleep(800)
+        }
+        rule.onAllNodes(t.map { hasText(it) }.reduce { a, b -> a or b }).onFirst().performClick()
+    }
 
     /** Copia los medios de prueba a la galería para que aparezcan en el selector de fotos. */
     private fun putInGallery(name: String, mime: String, collection: android.net.Uri, dir: String) {
@@ -87,13 +95,15 @@ class UiFlowTest {
         shot("20_inicio")
         dismissSystemDialogs()
         click("Nuevo proyecto", "New project")
-        val thumbs = dev.wait(Until.findObjects(By.res(Pattern.compile(".*:id/icon_thumbnail"))), 15_000)
-            ?: dev.wait(Until.findObjects(By.descContains("ideo")), 5_000)
-        log("Elementos en el selector: ${thumbs?.size}; paquete: ${dev.currentPackageName}")
+        dev.wait(Until.hasObject(By.res(Pattern.compile(".*:id/icon_thumbnail"))), 15_000)
+        dismissSystemDialogs()
+        // elegir los dos videos de prueba (el selector los describe como «Video …»; las capturas son fotos)
+        val videos = dev.findObjects(By.desc(Pattern.compile("(?i).*v[ií]deo.*")))
+        log("Elementos de video en el selector: ${videos.size}; paquete: ${dev.currentPackageName}; descripciones: ${dev.findObjects(By.res(Pattern.compile(".*:id/icon_thumbnail"))).take(4).map { it.contentDescription }}")
         shot("21_selector_de_fotos")
-        assertTrue("El selector de fotos no muestra los videos", (thumbs?.size ?: 0) >= 2)
-        runCatching { thumbs!![0].click() }; Thread.sleep(600)
-        runCatching { dev.findObjects(By.res(Pattern.compile(".*:id/icon_thumbnail")))[1].click() }; Thread.sleep(600)
+        assertTrue("El selector de fotos no muestra los videos", videos.size >= 2)
+        runCatching { videos[0].click() }; Thread.sleep(700)
+        runCatching { dev.findObjects(By.desc(Pattern.compile("(?i).*v[ií]deo.*")))[1].click() }; Thread.sleep(700)
         shot("22_selector_dos_elegidos")
         val add = dev.findObject(By.res(Pattern.compile(".*:id/button_add"))) ?: dev.findObject(By.text(Pattern.compile("(?i)(add|añadir).*")))
         assertTrue("No aparece el botón Añadir del selector", add != null)

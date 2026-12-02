@@ -408,7 +408,8 @@ private fun snap(us: Long, p: Project, playhead: Long, ignoreId: String, tolUs: 
 
 private fun DrawScope.drawRuler(m: TextMeasurer, p: Project, pxPerSec: Float, h: Float, xOf: (Long, Float) -> Float) {
     drawRect(Color(0xFF0B0C10), Offset.Zero, Size(size.width, h))
-    val stepSec = listOf(0.1f, 0.25f, 0.5f, 1f, 2f, 5f, 10f, 15f, 30f, 60f, 120f, 300f).first { it * pxPerSec >= 70f }
+    // separación mínima entre marcas para que las horas no se monten
+    val stepSec = listOf(0.1f, 0.25f, 0.5f, 1f, 2f, 5f, 10f, 15f, 30f, 60f, 120f, 300f).firstOrNull { it * pxPerSec >= 76.dp.toPx() } ?: 600f
     val stepUs = (stepSec * 1e6f).toLong()
     val first = ((xOf(0, size.width / 2) - 0) / pxPerSec)
     val startUs = max(0L, ((-(xOf(0L, size.width / 2)) / pxPerSec * 1e6f).toLong() / stepUs) * stepUs)
