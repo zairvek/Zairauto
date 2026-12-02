@@ -21,7 +21,7 @@ Cada ronda publica en la release `zaircut-pruebas` el archivo **`ZairCut-evidenc
 
 ## Emulador: motor, IA local e interfaz
 
-Resultado de la última ronda completa en CI (las pruebas se ejecutan en este orden; las de más riesgo, al final).
+Última ronda completa: [GitHub Actions, ejecución 46861689379](https://github.com/zairvek/zairauto/actions/runs/46861689379), **todas las pruebas en verde** (15 del motor, la de humo de la interfaz y la de permisos). Se ejecutan en este orden; las de más riesgo, al final.
 
 | Prueba | Qué comprueba | Resultado y medidas |
 |---|---|---|
@@ -33,7 +33,7 @@ Resultado de la última ronda completa en CI (las pruebas se ejecutan en este or
 | `f_engineFlags` | Registra el dispositivo y la configuración del motor | Google sdk_gphone64_x86_64, API 34 |
 | `g_diagnostics` | Exporta con Media3 sola (1 y 2 capas, video + imagen) y con el motor de ZairCut (1 imagen, 1 video) | OK, las cinco |
 | `h_sixtyFpsAndOrientation` | Exportar a 60 FPS un video de 60 FPS; exportar en 9:16 un video con rotación de contenedor | OK. 180 fotogramas en 3,008 s (59,8 FPS). Salida 360×640 vertical y con imagen |
-| `i_audioOnlyGifFrame` | Exportar solo audio (M4A), un GIF y un fotograma PNG | OK. M4A AAC de 9,97 s; GIF 480×480; PNG 720×720 que muestra el reloj del video en 00:00:01.000 |
+| `i_audioOnlyGifFrame` | Exportar solo audio (M4A), un GIF y un fotograma PNG | OK. M4A AAC de 9,97 s; GIF 480×480 de 2,07 s para un tramo de 2 s; PNG 720×720 que muestra el reloj del video en 00:00:01.000 |
 | `j_compositorOrder` | Una superposición roja debe quedar encima de la capa principal azul | OK. Centro #FF0000, borde #0000FF |
 | `k_keyframeTimestamps` | Superposición que empieza en 1 s con keyframes de posición: oculta antes, a la izquierda al empezar, a la derecha 1 s después | OK. Confirma que los efectos reciben tiempos de la secuencia (`EngineConfig.sequenceTimestamps = true`) |
 | `l_previewMatchesExport` | La vista previa (CompositionPlayer) reproduce la misma animación: fotogramas capturados con su tiempo exacto (`VideoFrameMetadataListener`) y comparados con la posición que debe tener la superposición en ese instante | OK en rondas anteriores (fotogramas a 0,53 s, 1,33 s, 1,67 s y 2,30 s). Confirma `EngineConfig.previewSequenceTimestamps = true`: con la otra base de tiempos la comprobación falla |
@@ -96,7 +96,16 @@ Pendiente de comprobar en el teléfono: si `seekTo` funciona allí y cuánto tar
 
 ## Permisos
 
-Todavía no pasa. En las rondas anteriores, el clic semántico de Compose sobre «Cámara» no navegó, y la pulsación real con UiAutomator sí abrió la petición del sistema; en otra ronda un aviso del sistema tapaba la app. La prueba ahora pulsa como un dedo y cierra avisos del sistema antes de seguir.
+`PermissionTest` se ejecuta aparte (`tools/permission_test.sh`), con la app instalada sin conceder permisos:
+
+1. Abre la app y pulsa **Cámara**. La app pide cámara y micrófono en ese momento, no al iniciar.
+2. Aparece el diálogo del sistema («Allow ZairCut to take pictures and record video?») y la prueba deniega los dos permisos.
+3. La pantalla muestra «ZairCut needs camera permission to record. You can keep editing without it.» y el permiso sigue denegado.
+4. Vuelve al inicio, crea un proyecto vacío y llega al editor.
+
+Resultado: **OK**. En el emulador apareció antes un aviso del sistema («Pixel Launcher isn't responding»), que la prueba cierra antes de seguir.
+
+Los demás permisos (lectura de medios al buscar originales movidos, micrófono de la voz en off, notificaciones al exportar) se piden igual, en el momento de usarlos, pero no tienen prueba automática.
 
 ## Qué no está probado
 

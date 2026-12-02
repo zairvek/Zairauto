@@ -250,6 +250,20 @@ Ninguna función se ha probado todavía en un Galaxy S24 Ultra real: todas las p
 | HDR: conservar o convertir a SDR comprobado | Conversión a SDR por OpenGL siempre que haya HDR | 🟠 Conservar HDR no está implementado (los shaders propios trabajan en SDR); la conversión no se ha probado con material HDR real porque el emulador no lo genera |
 | Dolby Vision y Live Photo | Documentados por Filmora solo para iOS | ⛔ No se atribuyen a Android ni se implementan |
 
+## 14. Robustez (pruebas pedidas en el apartado 15)
+
+| Caso | Implementación | Estado | Prueba |
+|---|---|---|---|
+| Permisos de archivos, cámara y micrófono pedidos al usarlos | Cámara y micrófono al abrir la cámara o la voz en off; lectura de medios al buscar originales movidos; notificaciones al exportar | ✅ cámara y micrófono; 🟡 el resto | `PermissionTest` (aparte, app instalada sin permisos) |
+| Permiso denegado | Aviso en la pantalla de cámara; el resto de la app sigue funcionando | ✅ | `PermissionTest`: deniega cámara y micrófono, comprueba el aviso, vuelve y crea un proyecto |
+| Poco almacenamiento | Estimación antes de exportar | ✅ | `a_lowStorageIsDetected` |
+| Cambio de aplicación | Estado del editor en ViewModel; autoguardado | ✅ (enviar a segundo plano y volver) | `UiSmokeTest` |
+| Exportación en segundo plano | Servicio en primer plano con notificación | 🟡 | Sin prueba automática |
+| Cierre inesperado y recuperación | Autoguardado + marca de proyecto abierto | ✅ | `m_fullWorkflow…` |
+| Interrupción de red (descarga de modelos, IA remota) | Las operaciones de red capturan el error y lo muestran | 🟡 | Sin simular en CI: comportamiento no verificado |
+| Fallo del servicio de IA | El resultado remoto se guarda como archivo nuevo; el original no se toca | 🔑 | Sin claves de proveedor en este entorno |
+| Emulador frente a teléfono real | — | ⚠️ | Todo lo probado es en emulador (ver `PRUEBAS.md`) |
+
 ## Funciones de escritorio que no se atribuyen a Filmora móvil
 
 - **HDR** general (guía de escritorio `guide/hdr.html`).
