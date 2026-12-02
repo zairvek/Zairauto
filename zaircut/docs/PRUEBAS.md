@@ -21,7 +21,7 @@ Cada ronda publica en la release `zaircut-pruebas` el archivo **`ZairCut-evidenc
 
 ## Emulador: motor, IA local e interfaz
 
-Última ronda completa: [GitHub Actions, ejecución 46911221197](https://github.com/zairvek/zairauto/actions/runs/46911221197), versión publicada 1d1b19b con la interfaz rediseñada: **todas las pruebas en verde** (15 del motor, el flujo de la interfaz, el recorrido de pantallas, la de humo y la de permisos). Se ejecutan en este orden; las de más riesgo, al final.
+Última ronda completa: [GitHub Actions, ejecución 46927394898](https://github.com/zairvek/zairauto/actions/runs/46927394898), versión publicada 0336000: las 16 pruebas del motor, el recorrido de pantallas, la de humo y la de permisos en verde. `AllToolsTest` y `UiFlowTest` fallaron en esa ronda porque el lanzador del emulador dejó de responder 207 veces y su aviso tapaba la app (ningún aviso fue de ZairCut); desde entonces CI oculta los avisos de error del sistema (`hide_error_dialogs`) y las dos pasaron en la ronda [46932001423](https://github.com/zairvek/zairauto/actions/runs/46932001423) (139 herramientas, flujo completo con exportación). Se ejecutan en este orden; las de más riesgo, al final.
 
 | Prueba | Qué comprueba | Resultado y medidas |
 |---|---|---|
