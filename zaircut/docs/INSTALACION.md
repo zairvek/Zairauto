@@ -6,7 +6,7 @@
 2. Ábrela. Android pedirá permitir instalar apps de esa fuente (Chrome o Mis archivos): acéptalo solo para esta instalación.
 3. Abre ZairCut. No hace falta cuenta.
 
-Tipo de APK: **compilación de pruebas** (*release* sin ofuscar, `minSdk 29`, `targetSdk 36`, ABI `arm64-v8a` y `x86_64`). Va firmada con una clave de pruebas generada en CI y conservada en la caché de GitHub Actions, para que las actualizaciones se instalen encima sin borrar proyectos. Si esa caché caduca (7 días sin compilaciones), la siguiente APK tendrá otra firma y habrá que desinstalar antes; guarda tus proyectos como paquete (`.zcpkg`) antes de hacerlo.
+Tipo de APK: **compilación de pruebas** (*release* sin ofuscar, `minSdk 29`, `targetSdk 36`, solo ABI `arm64-v8a`, la del S24 Ultra; no se instala en emuladores x86_64, para eso está la APK *debug* de CI). Va firmada con una clave de pruebas generada en CI y conservada en la caché de GitHub Actions, para que las actualizaciones se instalen encima sin borrar proyectos. Si esa caché caduca (7 días sin compilaciones), la siguiente APK tendrá otra firma y habrá que desinstalar antes; guarda tus proyectos como paquete (`.zcpkg`) antes de hacerlo.
 
 Para una firma permanente propia, crea los secretos del repositorio `ZAIRCUT_KEYSTORE_B64` (keystore en base64, alias `zaircut`) y `ZAIRCUT_KEYSTORE_PASSWORD`; el workflow los usa automáticamente.
 

@@ -79,6 +79,8 @@ class EngineDeviceTest {
 
         @JvmStatic @BeforeClass fun setup() {
             ctx = InstrumentationRegistry.getInstrumentation().targetContext
+            // Rastreo interno de Media3: si una exportación se bloquea, el error incluye el resumen por etapa.
+            androidx.media3.effect.DebugTraceUtil.enableTracing = true
             media = File(ctx.cacheDir, "testmedia").apply { mkdirs() }
             val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
             for (name in listOf("landscape.mp4", "portrait_rot.mp4", "sixty.mp4", "green.mp4", "photo.jpg", "music.m4a", "voice_es.wav", "noisy.wav")) {
@@ -98,6 +100,7 @@ class EngineDeviceTest {
     private fun f(name: String) = File(media, name)
     private fun importAll(vararg names: String): List<MediaAsset> = names.map { MediaImporter(ctx).import(Uri.fromFile(f(it)), MediaOrigin.IMPORTED, false) }
     private fun export(p: Project, req: ExportRequest): ExportState.Done {
+        androidx.media3.effect.DebugTraceUtil.reset()
         val st = runBlocking { Exporter(ctx).export(p, req) { } }
         assertTrue("La exportación falló: $st", st is ExportState.Done)
         return st as ExportState.Done
@@ -125,19 +128,40 @@ class EngineDeviceTest {
         assertTrue("Centro debería ser rojo (superposición encima). Si es azul, EngineConfig.compositorTopFirst está invertido: #%06X".format(center and 0xFFFFFF), isRed(center))
     }
 
-    /** Keyframes de una superposición que empieza a mitad del proyecto: comprueba la base de tiempos de los efectos. */
-    @Test fun b_keyframeTimestamps() {
-        var p = newProject("keyframes", 16, 9)
+    /** Superposición roja que empieza en 1 s y se mueve de x=0,25 a x=0,75 en su primer segundo, sobre fondo azul. */
+    private fun keyframeProject(name: String): Project {
+        var p = newProject(name, 16, 9)
         p = TimelineOps.insertIntoMain(p, listOf(colorAsset(0xFF0000FF)), null, 3_000_000).first
         val (p2, ov) = TimelineOps.addOverlay(p, colorAsset(0xFFFF0000), 1_000_000, 2_000_000)
-        p = TimelineOps.updateClip(p2, ov) { it.copy(visual = it.visual.copy(transform = Transform(scale = 0.2f), keyframes = KeyframeSet(x = listOf(Keyframe(0, 0.25f, Easing.LINEAR), Keyframe(1_000_000, 0.75f, Easing.LINEAR))))) }
-        val done = export(p, ExportRequest(ExportKind.VIDEO, 360, 30, fileName = "test_keyframes"))
-        val early = frame(done.uri, 1_050_000); val late = frame(done.uri, 2_300_000)
-        report.put("kf_early_left", isRed(color(early, 0.25f, 0.5f))).put("kf_late_right", isRed(color(late, 0.75f, 0.5f))).put("kf_before_visible", isRed(color(frame(done.uri, 500_000), 0.25f, 0.5f)))
-        saveReport()
-        assertTrue("Antes de su inicio la superposición no debe verse", !isRed(color(frame(done.uri, 500_000), 0.25f, 0.5f)))
-        assertTrue("Al empezar debe estar a la izquierda", isRed(color(early, 0.25f, 0.5f)))
-        assertTrue("Tras 1 s de clip debe estar a la derecha (base de tiempos de efectos)", isRed(color(late, 0.75f, 0.5f)))
+        return TimelineOps.updateClip(p2, ov) { it.copy(visual = it.visual.copy(transform = Transform(scale = 0.2f), keyframes = KeyframeSet(x = listOf(Keyframe(0, 0.25f, Easing.LINEAR), Keyframe(1_000_000, 0.75f, Easing.LINEAR))))) }
+    }
+
+    /** [oculta antes de empezar, a la izquierda al empezar, a la derecha tras 1 s]. */
+    private fun keyframeChecks(frameAt: (Long) -> Bitmap?): List<Boolean> {
+        val before = frameAt(500_000); val early = frameAt(1_050_000); val late = frameAt(2_300_000)
+        return listOf(before != null && !isRed(color(before, 0.25f, 0.5f)), early != null && isRed(color(early, 0.25f, 0.5f)), late != null && isRed(color(late, 0.75f, 0.5f)))
+    }
+
+    /**
+     * Keyframes de una superposición que empieza a mitad del proyecto: averigua qué base de tiempos
+     * reciben los efectos en la exportación (secuencia o clip) y comprueba que coincide con EngineConfig.
+     */
+    @Test fun b_keyframeTimestamps() {
+        val original = EngineConfig.sequenceTimestamps
+        val results = LinkedHashMap<String, List<Boolean>>()
+        try {
+            for (mode in listOf(original, !original)) {
+                EngineConfig.sequenceTimestamps = mode
+                val done = export(keyframeProject("keyframes"), ExportRequest(ExportKind.VIDEO, 360, 30, fileName = "test_keyframes_" + if (mode) "secuencia" else "clip"))
+                val r = keyframeChecks { frame(done.uri, it) }
+                results[if (mode) "secuencia" else "clip"] = r
+                if (r.all { it }) break
+            }
+        } finally { EngineConfig.sequenceTimestamps = original }
+        report.put("kf_export", JSONObject(results.mapValues { it.value.toString() })); saveReport()
+        val works = results.filterValues { r -> r.all { it } }.keys
+        assertTrue("Ningún modo de marcas de tiempo funciona en la exportación: $results", works.isNotEmpty())
+        assertTrue("EngineConfig.sequenceTimestamps debe ser ${works.first() == "secuencia"}: $results", works.contains(if (original) "secuencia" else "clip"))
     }
 
     /** Flujo completo: varios clips, 3 capas visuales, 2 pistas de audio, textos, subtítulos, máscaras, keyframes, velocidades. */
@@ -299,8 +323,76 @@ class EngineDeviceTest {
         assertTrue("Texto reconocido: ${tr.text}", tr.words.size >= 3)
     }
 
+    /**
+     * Vista previa = exportación: reproduce el mismo proyecto con CompositionPlayer sobre un ImageReader,
+     * busca a los mismos instantes y comprueba la animación. Averigua la base de tiempos del reproductor.
+     */
+    @Test fun k_previewMatchesExport() {
+        val original = EngineConfig.previewSequenceTimestamps
+        val results = LinkedHashMap<String, List<Boolean>>()
+        try {
+            for (mode in listOf(original, !original)) {
+                EngineConfig.previewSequenceTimestamps = mode
+                val r = keyframeChecks(previewFrames(keyframeProject("vista previa"), 640, 360))
+                results[if (mode) "secuencia" else "clip"] = r
+                if (r.all { it }) break
+            }
+        } finally { EngineConfig.previewSequenceTimestamps = original }
+        report.put("kf_preview", JSONObject(results.mapValues { it.value.toString() })); saveReport()
+        val works = results.filterValues { r -> r.all { it } }.keys
+        assertTrue("La vista previa no reproduce la animación en ningún modo: $results", works.isNotEmpty())
+        assertTrue("EngineConfig.previewSequenceTimestamps debe ser ${works.first() == "secuencia"}: $results", works.contains(if (original) "secuencia" else "clip"))
+    }
+
+    /** Devuelve una función que busca la vista previa a un instante y captura el fotograma mostrado. */
+    private fun previewFrames(p: Project, w: Int, h: Int): (Long) -> Bitmap? {
+        val factory = com.zairvek.zaircut.engine.CompositionFactory(ctx, MediaResolver(ctx, ProjectFiles(ctx, p.id)))
+        val prep = factory.prepare(p, com.zairvek.zaircut.engine.CompositionFactory.Purpose.PREVIEW, w, h)
+        val out = factory.build(p, com.zairvek.zaircut.engine.CompositionFactory.Purpose.PREVIEW, prep, w, h, 30)
+        val reader = android.media.ImageReader.newInstance(w, h, android.graphics.PixelFormat.RGBA_8888, 3,
+            android.hardware.HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or android.hardware.HardwareBuffer.USAGE_CPU_READ_OFTEN)
+        val thread = android.os.HandlerThread("vista-previa").apply { start() }
+        val latest = java.util.concurrent.atomic.AtomicReference<Bitmap?>()
+        val frames = java.util.concurrent.atomic.AtomicInteger()
+        reader.setOnImageAvailableListener({ r ->
+            r.acquireLatestImage()?.use { img ->
+                val plane = img.planes[0]
+                val bmp = Bitmap.createBitmap(plane.rowStride / plane.pixelStride, h, Bitmap.Config.ARGB_8888)
+                bmp.copyPixelsFromBuffer(plane.buffer)
+                latest.set(Bitmap.createBitmap(bmp, 0, 0, w, h)); frames.incrementAndGet()
+            }
+        }, android.os.Handler(thread.looper))
+        val inst = InstrumentationRegistry.getInstrumentation()
+        lateinit var player: androidx.media3.transformer.CompositionPlayer
+        inst.runOnMainSync {
+            player = androidx.media3.transformer.CompositionPlayer.Builder(ctx).build()
+            player.setVideoSurface(reader.surface, androidx.media3.common.util.Size(w, h))
+            player.setComposition(out.composition)
+            player.prepare()
+        }
+        val captured = HashMap<Long, Bitmap?>()
+        for (t in listOf(500_000L, 1_050_000L, 2_300_000L)) {
+            val before = frames.get()
+            inst.runOnMainSync { player.seekTo(t / 1000) }
+            val deadline = System.currentTimeMillis() + 20_000
+            var ready = false
+            while (System.currentTimeMillis() < deadline) {
+                inst.runOnMainSync { ready = player.playbackState == androidx.media3.common.Player.STATE_READY }
+                if (ready && frames.get() > before) break
+                Thread.sleep(100)
+            }
+            Thread.sleep(800) // dejar que llegue el fotograma definitivo tras la búsqueda
+            captured[t] = latest.get()
+        }
+        var error: String? = null
+        inst.runOnMainSync { error = player.playerError?.let { "${it.errorCodeName} ${it.message}" }; player.release() }
+        reader.close(); thread.quitSafely()
+        report.put("preview_frames_received", frames.get()).put("preview_error", error ?: "")
+        return { t -> captured[t] }
+    }
+
     @Test fun z_engineFlags() {
-        report.put("compositorTopFirst", EngineConfig.compositorTopFirst).put("sequenceTimestamps", EngineConfig.sequenceTimestamps)
+        report.put("compositorTopFirst", EngineConfig.compositorTopFirst).put("sequenceTimestamps", EngineConfig.sequenceTimestamps).put("previewSequenceTimestamps", EngineConfig.previewSequenceTimestamps)
             .put("device", "${Build.MANUFACTURER} ${Build.MODEL} API ${Build.VERSION.SDK_INT} ${Build.SUPPORTED_ABIS.joinToString()}")
         saveReport()
     }

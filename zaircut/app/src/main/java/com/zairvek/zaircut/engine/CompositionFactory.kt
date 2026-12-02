@@ -173,8 +173,11 @@ class CompositionFactory(private val context: Context, private val resolver: Med
 
     // ------------------------------------------------------------------ composición
 
+    private var seqTimestamps = EngineConfig.sequenceTimestamps
+
     fun build(p: Project, purpose: Purpose, prepared: PreparedData, canvasW: Int, canvasH: Int, fps: Int, audioOnly: Boolean = false): Output {
         val warnings = ArrayList<String>()
+        seqTimestamps = if (purpose == Purpose.PREVIEW) EngineConfig.previewSequenceTimestamps else EngineConfig.sequenceTimestamps
         val duration = max(p.durationUs, 100_000L)
         if (audioOnly) {
             // solo audio: el audio de los videos y las pistas de audio, sin procesar imagen
@@ -263,14 +266,14 @@ class CompositionFactory(private val context: Context, private val resolver: Med
             stabilization = prep.stabilization[c.id],
             stabilizationZoom = prep.stabilization[c.id]?.let { Stabilizer.requiredZoom(it.corrections, it.width, it.height) } ?: 1f,
             faces = prep.faces[c.id], cutout = prep.masks[c.id],
-            sequenceTimestamps = EngineConfig.sequenceTimestamps,
+            sequenceTimestamps = seqTimestamps,
         )
         if (c.kind == ClipKind.IMAGE) {
             val uri = prep.freezeUris[c.id] ?: asset?.let { resolver.uriFor(it) } ?: return null
             val mime = if (prep.freezeUris[c.id] != null) MimeTypes.IMAGE_PNG else asset?.mimeType?.takeIf { it.startsWith("image/") }
             val item = MediaItem.Builder().setUri(uri).apply { if (mime != null) setMimeType(mime) }.setImageDurationMs(max(1L, c.durationUs / 1000)).build()
             return EditedMediaItem.Builder(item).setDurationUs(c.durationUs).setFrameRate(fps)
-                .setEffects(Effects(emptyList(), listOf(ClipRenderEffect(spec.copy(sequenceTimestamps = EngineConfig.sequenceTimestamps))))).build()
+                .setEffects(Effects(emptyList(), listOf(ClipRenderEffect(spec.copy(sequenceTimestamps = seqTimestamps))))).build()
         }
         val source = c.source
         if (asset == null || source == null) { warnings += "Falta el recurso de un clip"; return null }

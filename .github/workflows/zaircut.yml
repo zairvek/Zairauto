@@ -166,6 +166,7 @@ jobs:
             adb shell mkdir -p /data/local/tmp/zc
             adb push build/testmedia/. /data/local/tmp/zc/
             ./gradlew :app:connectedDebugAndroidTest --stacktrace || touch build/TESTS_FAILED
+            bash tools/permission_test.sh || touch build/TESTS_FAILED
             mkdir -p build/evidence
             adb pull /sdcard/Download/zaircut-report.json build/evidence/ || true
             adb pull /sdcard/Movies/ZairCut build/evidence/movies || true
@@ -185,6 +186,16 @@ jobs:
             if ffmpeg -v error -i "$f" -f null - ; then echo "DECODIFICACION_COMPLETA_OK"; else echo "DECODIFICACION_CON_ERRORES"; fi
             case "$f" in *.mp4) ffmpeg -v error -y -ss 1 -i "$f" -frames:v 1 "${f%.mp4}_1s.png" || true;; esac
           done
+
+      - name: Publicar evidencias en la release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: zaircut/build
+        run: |
+          [ -d evidence ] || exit 0
+          (cd evidence && zip -qr ../ZairCut-evidencias-emulador.zip . -x "logcat.txt") || true
+          gh release upload zaircut-pruebas ZairCut-evidencias-emulador.zip --clobber || echo "No se pudo subir a la release"
 
       - uses: actions/upload-artifact@v4
         if: always()
