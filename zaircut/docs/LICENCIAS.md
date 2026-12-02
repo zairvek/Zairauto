@@ -19,7 +19,7 @@ Recursos creativos (filtros, efectos, transiciones, stickers vectoriales, planti
 
 - Android 10 (API 29) o superior. Objetivo: Galaxy S24 Ultra (Android 14–16, arm64-v8a).
 - OpenGL ES 2.0 o superior (todos los dispositivos actuales).
-- Espacio: la APK ocupa en torno a 180 MB sin optimizar (ver CI); los modelos de voz, 39–53 MB cada uno si se descargan.
+- Espacio: la APK de pruebas ocupa unos 129 MB (solo `arm64-v8a`, sin reducir con R8; el mayor peso son las bibliotecas nativas de ML Kit y Vosk y el código sin minimizar); los modelos de voz, 39–53 MB cada uno si se descargan.
 - 4K/60 depende del codificador del dispositivo; la app consulta `MediaCodecList` y avisa si una combinación no está admitida.
 
 ## Costos externos
