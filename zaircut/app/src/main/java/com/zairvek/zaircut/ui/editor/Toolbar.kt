@@ -83,7 +83,7 @@ object ToolGroups {
         ToolGroup("cut", Icons.Filled.ContentCut, "Cortar", "Cut", listOf("delete_range", "duplicate", "freeze", "repeat", "reverse", "replace", "to_overlay", "timeline_info")),
         ToolGroup("audio", Icons.AutoMirrored.Filled.VolumeUp, "Audio", "Audio", listOf("volume", "extract_audio", "denoise", "voice_fx", "eq", "transcribe", "loop_role")),
         ToolGroup("look", Icons.Filled.Palette, "Color", "Color", listOf("filter", "color", "effects", "retouch")),
-        ToolGroup("frame", Icons.Filled.Crop, "Imagen", "Frame", listOf("transform", "crop", "opacity", "mask", "chroma", "cutout", "mosaic", "stabilize", "ai_camera")),
+        ToolGroup("frame", Icons.Filled.Crop, "Imagen", "Frame", listOf("transform", "crop", "opacity", "mask", "chroma", "cutout", "mosaic", "tracking", "stabilize", "ai_camera")),
         ToolGroup("motion", Icons.Filled.Animation, "Animar", "Animate", listOf("animation", "keyframes", "transition")),
         ToolGroup("ai", Icons.Filled.AutoAwesome, "IA", "AI", listOf("ai_remover", "ai_enhancer", "cutout", "retouch", "transcribe")),
         ToolGroup("delete", Icons.Filled.Delete, "Borrar", "Delete", listOf("delete")),
@@ -95,17 +95,17 @@ object ToolGroups {
  * (agrupadas si es video o imagen). [onTool] recibe el identificador de la herramienta.
  */
 @Composable
-fun EditorToolbar(selectedKind: ClipKind?, isMain: Boolean, onTool: (String) -> Unit, onEdit: () -> Unit, onDeselect: () -> Unit) {
+fun EditorToolbar(selectedKind: ClipKind?, isMain: Boolean, onTool: (String) -> Unit, onEdit: () -> Unit, onDeselect: () -> Unit, hidden: Set<String> = emptySet()) {
     val en = LocalLang.current == "en"
     var open by remember(selectedKind) { mutableStateOf<ToolGroup?>(null) }
     val byId = remember { (EditorTools.general + EditorTools.clip).associateBy { it.id } }
-    val applicable = remember(selectedKind, isMain) { EditorTools.forKind(selectedKind, isMain).map { it.id }.toSet() }
+    val applicable = remember(selectedKind, isMain, hidden) { EditorTools.forKind(selectedKind, isMain).map { it.id }.filter { it !in hidden }.toSet() }
 
     val groups: List<ToolGroup> = when {
         selectedKind == null -> ToolGroups.general
         selectedKind == ClipKind.VIDEO || selectedKind == ClipKind.IMAGE ->
             ToolGroups.visualClip.map { g -> g.copy(tools = g.tools.filter { it in applicable }) }.filter { it.tools.isNotEmpty() }
-        else -> EditorTools.forKind(selectedKind, isMain).let { list ->
+        else -> EditorTools.forKind(selectedKind, isMain).filter { it.id !in hidden }.let { list ->
             // pocos elementos: cada herramienta es su propio botón, con Borrar al final
             (list.filter { it.id != "delete" } + list.filter { it.id == "delete" }).map { ToolGroup(it.id, it.icon, it.es, it.en, listOf(it.id)) }
         }

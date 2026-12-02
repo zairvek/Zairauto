@@ -56,6 +56,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     val dirty = MutableStateFlow(false)
     /** Modo keyframe: los cambios de transformación crean keyframes en el cursor. */
     val keyframeMode = com.zairvek.zaircut.ui.common.ObservedStateFlow(false)
+    /** Pestaña con la que se abre el panel de audio la próxima vez. */
+    var audioTab = "library"
     val recovered = MutableStateFlow(false)
 
     private val history = History()

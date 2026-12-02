@@ -87,7 +87,7 @@ fun mediaPanel(vm: EditorViewModel, id: String): Boolean {
         "stickers" -> StickersPanel(vm)
         "effects_layer" -> {
             Hint(t("Añade un efecto que afecta a todo lo que se ve durante su tramo (pista de efectos).", "Add an effect over everything visible during its span (effects track)."))
-            EffectGrid(null) { e -> vm.edit(Tr.t("Efecto", "Effect")) { TimelineOps.addEffectClip(it, e, vm.position.value, 3_000_000, Effects.byId(e)?.params?.firstOrNull()?.default ?: 0.5f).first } }
+            EffectGrid(null, vm) { e -> vm.edit(Tr.t("Efecto", "Effect")) { TimelineOps.addEffectClip(it, e, vm.position.value, 3_000_000, Effects.byId(e)?.params?.firstOrNull()?.default ?: 0.5f).first } }
         }
         "replace" -> ReplacePanel(vm)
         "voiceover" -> VoiceOverPanel(vm)
@@ -114,7 +114,8 @@ private fun ImportPanel(vm: EditorViewModel, target: String) {
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 private fun AudioPanel(vm: EditorViewModel) {
-    var tab by remember { mutableStateOf("library") }
+    // la pestaña puede venir elegida desde el panel de IA (música, efectos o voz generados en el teléfono)
+    var tab by remember { mutableStateOf(vm.audioTab.also { vm.audioTab = "library" }) }
     ChoiceChips(listOf("library" to t("Biblioteca", "Library"), "import" to t("Importar", "Import"), "music" to t("Generar música", "Generate music"), "sfx" to t("Efectos de sonido", "Sound effects"), "tts" to t("Texto a voz", "Text to speech")), tab, { tab = it })
     when (tab) {
         "library" -> {

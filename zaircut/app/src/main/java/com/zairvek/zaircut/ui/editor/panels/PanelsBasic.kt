@@ -1,5 +1,16 @@
 package com.zairvek.zaircut.ui.editor.panels
 
+import androidx.compose.runtime.produceState
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -51,6 +62,7 @@ import com.zairvek.zaircut.core.catalog.Fonts
 import com.zairvek.zaircut.core.catalog.Transitions
 import com.zairvek.zaircut.core.audio.Equalizer
 import com.zairvek.zaircut.core.edit.TimelineOps
+import com.zairvek.zaircut.core.model.TrackType
 import com.zairvek.zaircut.core.model.AnimationRef
 import com.zairvek.zaircut.core.model.AudioRole
 import com.zairvek.zaircut.core.model.BackgroundType
@@ -121,9 +133,13 @@ fun basicPanel(vm: EditorViewModel, id: String): Boolean {
         "crop" -> c?.let { CropPanel(vm, it) }
         "opacity" -> c?.let { c0 ->
             LiveSlider(t("Opacidad", "Opacity"), c0.visual.opacity, 0f..1f, 1f, format = ::pct, onLive = { v -> vm.liveClip(c0.id) { it.copy(visual = it.visual.copy(opacity = v)) } }) { vm.commit(Tr.t("Opacidad", "Opacity")) }
-            SectionTitle(t("Modo de mezcla", "Blend mode"))
-            ChoiceChips(BlendMode.entries.map { it to blendName(it, lang) }, c0.visual.blend, { b -> vm.updateClip(Tr.t("Mezcla", "Blend"), c0.id) { it.copy(visual = it.visual.copy(blend = b)) } })
-            Hint(t("Las mezclas especiales funcionan en textos, stickers e imágenes superpuestas. Un video superpuesto usa mezcla normal con opacidad.", "Special blends work on text, stickers and overlaid images. An overlaid video uses normal blending with opacity."))
+            // la mezcla solo existe para lo que se dibuja como gráfico: textos, stickers e imágenes superpuestas
+            val canBlend = c0.kind == ClipKind.TEXT || c0.kind == ClipKind.STICKER || (c0.kind == ClipKind.IMAGE && sel?.first?.type != TrackType.MAIN)
+            if (canBlend) {
+                SectionTitle(t("Modo de mezcla", "Blend mode"))
+                ChoiceChips(BlendMode.entries.map { it to blendName(it, lang) }, c0.visual.blend, { b -> vm.updateClip(Tr.t("Mezcla", "Blend"), c0.id) { it.copy(visual = it.visual.copy(blend = b)) } })
+                if (c0.kind == ClipKind.IMAGE) Hint(t("Con una mezcla distinta de Normal, la imagen se dibuja como gráfico: no se le aplican recorte, filtros, efectos ni máscara.", "With a blend other than Normal the image is drawn as a graphic: crop, filters, effects and mask don't apply."))
+            } else Hint(t("Los modos de mezcla están disponibles para textos, stickers e imágenes superpuestas. Los videos usan la opacidad.", "Blend modes are available for text, stickers and overlaid images. Videos use opacity."))
         }
         "mask" -> c?.let { MaskPanel(vm, it) }
         "chroma" -> c?.let { ChromaPanel(vm, it) }
@@ -136,11 +152,15 @@ fun basicPanel(vm: EditorViewModel, id: String): Boolean {
         "transition" -> c?.let { TransitionPanel(vm, it) }
         "effect_edit" -> c?.let { c0 ->
             val e = c0.effect ?: return true
-            EffectGrid(e.effectId) { fx -> vm.updateClip(Tr.t("Efecto", "Effect"), c0.id) { it.copy(effect = it.effect?.copy(effectId = fx)) } }
+            EffectGrid(e.effectId, vm) { fx -> vm.updateClip(Tr.t("Efecto", "Effect"), c0.id) { it.copy(effect = it.effect?.copy(effectId = fx)) } }
             LiveSlider(t("Intensidad", "Intensity"), e.intensity, 0f..1f, 0.5f, format = ::pct, onLive = { v -> vm.liveClip(c0.id) { it.copy(effect = it.effect?.copy(intensity = v)) } }) { vm.commit(Tr.t("Intensidad", "Intensity")) }
             LiveSlider(t("Velocidad", "Speed"), e.params["speed"] ?: 0.5f, 0f..1f, 0.5f, format = ::pct, onLive = { v -> vm.liveClip(c0.id) { it.copy(effect = it.effect?.copy(params = it.effect!!.params + ("speed" to v))) } }) { vm.commit(Tr.t("Velocidad", "Speed")) }
         }
-        "sticker_color" -> c?.let { c0 -> ColorRow(t("Color", "Color"), c0.sticker?.tint ?: 0xFFFF3D6E, { col -> vm.updateClip(Tr.t("Color", "Color"), c0.id) { it.copy(sticker = it.sticker?.copy(tint = col)) } }, allowTransparent = false)
+        "sticker_color" -> c?.let { c0 ->
+            val id0 = c0.sticker?.assetId ?: ""
+            if (id0.startsWith("emoji:") || id0.startsWith("media:") || c0.sticker?.mediaId != null) Hint(t("Los emojis y las imágenes conservan sus propios colores.", "Emoji and images keep their own colors."))
+            else ColorRow(t("Color", "Color"), c0.sticker?.tint ?: 0xFFFF3D6E, { col -> vm.updateClip(Tr.t("Color", "Color"), c0.id) { it.copy(sticker = it.sticker?.copy(tint = col)) } }, allowTransparent = false)
+        }
             LiveSlider(t("Tamaño", "Size"), c0.sticker?.size ?: 0.25f, 0.05f..1f, 0.25f, format = ::pct, onLive = { v -> vm.liveClip(c0.id) { it.copy(sticker = it.sticker?.copy(size = v)) } }) { vm.commit(Tr.t("Tamaño", "Size")) } }
         "edit_text" -> c?.let { TextEditPanel(vm, it) }
         "text_style" -> c?.let { TextStylePanel(vm, it) }
@@ -282,7 +302,11 @@ private fun AnimationPanel(vm: EditorViewModel, c: Clip) {
     val lang = LocalLang.current
     var cat by remember { mutableStateOf(AnimCategory.IN) }
     ChoiceChips(listOf(AnimCategory.IN to t("Entrada", "In"), AnimCategory.OUT to t("Salida", "Out"), AnimCategory.LOOP to t("Continua", "Loop")), cat, { cat = it })
-    val list = when (cat) { AnimCategory.IN -> AnimationCatalog.inPresets; AnimCategory.OUT -> AnimationCatalog.outPresets; AnimCategory.LOOP -> AnimationCatalog.loopPresets }
+    val all = when (cat) { AnimCategory.IN -> AnimationCatalog.inPresets; AnimCategory.OUT -> AnimationCatalog.outPresets; AnimCategory.LOOP -> AnimationCatalog.loopPresets }
+    // solo las animaciones que el motor dibuja para este tipo: escribir letra a letra es de textos y el
+    // desenfoque solo se aplica a videos e imágenes (en textos y stickers se quedaba en un simple fundido)
+    val graphic = c.kind == ClipKind.TEXT || c.kind == ClipKind.STICKER
+    val list = all.filter { a -> (!a.id.contains("typewriter") || c.kind == ClipKind.TEXT) && (!a.id.contains("blur") || !graphic) }
     val current = when (cat) { AnimCategory.IN -> c.animation.inAnim; AnimCategory.OUT -> c.animation.outAnim; AnimCategory.LOOP -> c.animation.loopAnim }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected = current == null, onClick = { setAnim(vm, c, cat, null) }, label = { Text(t("Ninguna", "None")) })
@@ -306,8 +330,13 @@ private fun KeyframesPanel(vm: EditorViewModel, c: Clip) {
     Hint(t("Los keyframes guardan un valor en un instante; entre ellos el valor cambia con la curva elegida. Con el modo keyframe activo, mover o escalar en la vista previa crea keyframes.", "Keyframes store a value at a moment; between them it changes with the chosen curve. With keyframe mode on, moving or scaling in the preview creates keyframes."))
     ToggleRow(t("Modo keyframe", "Keyframe mode"), vm.keyframeMode.value, { vm.keyframeMode.value = it })
     Text(t("Cursor en ", "Playhead at ") + TimeFormat.short(local) + t(" del clip", " in the clip"), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium)
-    val channels = listOf("x" to t("Posición X", "Position X"), "y" to t("Posición Y", "Position Y"), "scale" to t("Escala", "Scale"), "rotation" to t("Rotación", "Rotation"), "opacity" to t("Opacidad", "Opacity"),
-        "color.amount" to t("Intensidad de color/filtro", "Color/filter amount"), "volume" to t("Volumen", "Volume")) +
+    // solo los canales que el motor usa para este tipo de elemento
+    val visual = c.kind != ClipKind.AUDIO
+    val hasColor = c.kind == ClipKind.VIDEO || c.kind == ClipKind.IMAGE
+    val hasSound = c.kind == ClipKind.VIDEO || c.kind == ClipKind.AUDIO
+    val channels = (if (visual) listOf("x" to t("Posición X", "Position X"), "y" to t("Posición Y", "Position Y"), "scale" to t("Escala", "Scale"), "rotation" to t("Rotación", "Rotation"), "opacity" to t("Opacidad", "Opacity")) else emptyList()) +
+        (if (hasColor) listOf("color.amount" to t("Intensidad de color/filtro", "Color/filter amount")) else emptyList()) +
+        (if (hasSound) listOf("volume" to t("Volumen", "Volume")) else emptyList()) +
         c.visual.effects.map { "effect.${it.id}.intensity" to (t("Efecto ", "Effect ") + (Effects.byId(it.effectId)?.let { d -> if (LocalLang.current == "en") d.nameEn else d.nameEs } ?: it.effectId)) } +
         (if (c.visual.mask != null) listOf("mask.width" to t("Ancho de máscara", "Mask width"), "mask.x" to t("Máscara X", "Mask X"), "mask.feather" to t("Suavizado de máscara", "Mask feather")) else emptyList())
     channels.forEach { (ch, name) ->
@@ -357,15 +386,22 @@ fun setChannel(c: Clip, ch: String, f: List<Keyframe>): Clip {
 @Composable
 private fun CropPanel(vm: EditorViewModel, c: Clip) {
     val cr = c.visual.crop
-    ChoiceChips(listOf("free" to t("Libre", "Free"), "9:16" to "9:16", "16:9" to "16:9", "1:1" to "1:1", "4:5" to "4:5", "4:3" to "4:3"), null, { a ->
-        if (a == "free") return@ChoiceChips
-        val asset = vm.current.asset(c.source?.mediaId) ?: return@ChoiceChips
-        val (aw, ah) = parseAspect(a)
-        val fa = asset.displayWidth.toFloat() / asset.displayHeight.coerceAtLeast(1)
-        val target = aw.toFloat() / ah
-        val crop = if (fa > target) { val w = target / fa; CropRect((1 - w) / 2, 0f, (1 + w) / 2, 1f) } else { val h = fa / target; CropRect(0f, (1 - h) / 2, 1f, (1 + h) / 2) }
+    val asset0 = vm.current.asset(c.source?.mediaId)
+    val fa0 = asset0?.let { it.displayWidth.toFloat() / it.displayHeight.coerceAtLeast(1) } ?: 1f
+    val opts = listOf("orig" to t("Original", "Original"), "9:16" to "9:16", "16:9" to "16:9", "1:1" to "1:1", "4:5" to "4:5", "4:3" to "4:3")
+    // proporción del recorte actual, para marcar la opción que coincide (los deslizadores dan recortes libres)
+    val full = cr.left <= 0.001f && cr.top <= 0.001f && cr.right >= 0.999f && cr.bottom >= 0.999f
+    val curAspect = (cr.right - cr.left) * fa0 / (cr.bottom - cr.top).coerceAtLeast(0.001f)
+    val selected = if (full) "orig" else opts.drop(1).firstOrNull { (a, _) -> val (aw, ah) = parseAspect(a); abs(aw.toFloat() / ah - curAspect) < 0.01f }?.first
+    ChoiceChips(opts, selected, { a ->
+        val crop = if (a == "orig") CropRect(0f, 0f, 1f, 1f) else {
+            val (aw, ah) = parseAspect(a)
+            val target = aw.toFloat() / ah
+            if (fa0 > target) { val w = target / fa0; CropRect((1 - w) / 2, 0f, (1 + w) / 2, 1f) } else { val h = fa0 / target; CropRect(0f, (1 - h) / 2, 1f, (1 + h) / 2) }
+        }
         vm.updateClip(Tr.t("Recortar", "Crop"), c.id) { it.copy(visual = it.visual.copy(crop = crop)) }
     })
+    Hint(t("Los deslizadores recortan cada borde por separado (recorte libre).", "The sliders crop each edge separately (free crop)."))
     listOf(Triple(t("Izquierda", "Left"), cr.left, 0), Triple(t("Arriba", "Top"), cr.top, 1), Triple(t("Derecha", "Right"), 1f - cr.right, 2), Triple(t("Abajo", "Bottom"), 1f - cr.bottom, 3)).forEach { (name, v, i) ->
         LiveSlider(name, v, 0f..0.45f, 0f, format = ::pct, onLive = { nv -> vm.liveClip(c.id) { cl -> val r = cl.visual.crop; cl.copy(visual = cl.visual.copy(crop = when (i) { 0 -> r.copy(left = nv); 1 -> r.copy(top = nv); 2 -> r.copy(right = 1f - nv); else -> r.copy(bottom = 1f - nv) })) } }) { vm.commit(Tr.t("Recortar", "Crop")) }
     }
@@ -381,43 +417,61 @@ private fun MaskPanel(vm: EditorViewModel, c: Clip) {
     if (m == null) return
     fun upd(label: String = "", f: (MaskSettings) -> MaskSettings) = vm.liveClip(c.id) { it.copy(visual = it.visual.copy(mask = it.visual.mask?.let(f))) }
     if (m.shape == MaskShape.BRUSH) {
-        BrushMaskEditor(m, onStrokes = { s -> vm.updateClip(Tr.t("Pincel", "Brush"), c.id) { it.copy(visual = it.visual.copy(mask = it.visual.mask?.copy(strokes = s))) } })
+        BrushMaskEditor(vm, c, m, onStrokes = { s -> vm.updateClip(Tr.t("Pincel", "Brush"), c.id) { it.copy(visual = it.visual.copy(mask = it.visual.mask?.copy(strokes = s))) } })
     } else {
         LiveSlider(t("Centro X", "Center X"), m.centerX, 0f..1f, 0.5f, format = ::pct, onLive = { v -> upd { it.copy(centerX = v) } }) { vm.commit(Tr.t("Máscara", "Mask")) }
         LiveSlider(t("Centro Y", "Center Y"), m.centerY, 0f..1f, 0.5f, format = ::pct, onLive = { v -> upd { it.copy(centerY = v) } }) { vm.commit(Tr.t("Máscara", "Mask")) }
-        LiveSlider(t("Ancho", "Width"), m.width, 0.02f..2f, 0.6f, format = ::pct, onLive = { v -> upd { it.copy(width = v) } }) { vm.commit(Tr.t("Máscara", "Mask")) }
-        LiveSlider(t("Alto", "Height"), m.height, 0.02f..2f, 0.6f, format = ::pct, onLive = { v -> upd { it.copy(height = v) } }) { vm.commit(Tr.t("Máscara", "Mask")) }
+        // cada forma usa solo algunas medidas (ver maskAlpha en Shaders.kt)
+        when (m.shape) {
+            MaskShape.RECTANGLE, MaskShape.ELLIPSE -> {
+                LiveSlider(t("Ancho", "Width"), m.width, 0.02f..2f, 0.6f, format = ::pct, onLive = { v -> upd { it.copy(width = v) } }) { vm.commit(Tr.t("Máscara", "Mask")) }
+                LiveSlider(t("Alto", "Height"), m.height, 0.02f..2f, 0.6f, format = ::pct, onLive = { v -> upd { it.copy(height = v) } }) { vm.commit(Tr.t("Máscara", "Mask")) }
+            }
+            MaskShape.MIRROR -> LiveSlider(t("Grosor de la franja", "Band thickness"), m.height, 0.02f..2f, 0.6f, format = ::pct, onLive = { v -> upd { it.copy(height = v) } }) { vm.commit(Tr.t("Máscara", "Mask")) }
+            MaskShape.HEART, MaskShape.STAR -> LiveSlider(t("Tamaño", "Size"), m.height, 0.02f..2f, 0.6f, format = ::pct, onLive = { v -> upd { it.copy(height = v) } }) { vm.commit(Tr.t("Máscara", "Mask")) }
+            else -> {} // lineal: solo posición y giro
+        }
         LiveSlider(t("Rotación", "Rotation"), m.rotation, -180f..180f, 0f, format = { "${it.toInt()}°" }, onLive = { v -> upd { it.copy(rotation = v) } }) { vm.commit(Tr.t("Máscara", "Mask")) }
         if (m.shape == MaskShape.RECTANGLE) LiveSlider(t("Esquinas redondeadas", "Rounded corners"), m.roundness, 0f..1f, 0f, format = ::pct, onLive = { v -> upd { it.copy(roundness = v) } }) { vm.commit(Tr.t("Máscara", "Mask")) }
     }
-    LiveSlider(t("Suavizado del borde", "Edge feather"), m.feather, 0f..1f, 0.05f, format = ::pct, onLive = { v -> upd { it.copy(feather = v) } }) { vm.commit(Tr.t("Máscara", "Mask")) }
+    if (m.shape != MaskShape.BRUSH) LiveSlider(t("Suavizado del borde", "Edge feather"), m.feather, 0f..1f, 0.05f, format = ::pct, onLive = { v -> upd { it.copy(feather = v) } }) { vm.commit(Tr.t("Máscara", "Mask")) }
     ToggleRow(t("Invertir", "Invert"), m.invert, { v -> vm.updateClip(Tr.t("Máscara", "Mask"), c.id) { it.copy(visual = it.visual.copy(mask = it.visual.mask?.copy(invert = v))) } })
 }
 
-/** Lienzo para dibujar la máscara a mano sobre una miniatura neutra. */
+/** Lienzo para dibujar la máscara a mano sobre el fotograma del clip en el cursor. */
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-private fun BrushMaskEditor(m: MaskSettings, onStrokes: (List<com.zairvek.zaircut.core.model.BrushStroke>) -> Unit) {
+private fun BrushMaskEditor(vm: EditorViewModel, c: Clip, m: MaskSettings, onStrokes: (List<com.zairvek.zaircut.core.model.BrushStroke>) -> Unit) {
     var radius by remember { mutableStateOf(0.05f) }
     var erase by remember { mutableStateOf(false) }
     var current by remember { mutableStateOf<List<Float>>(emptyList()) }
+    var frame by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(c.id) {
+        val a = vm.current.asset(c.source?.mediaId) ?: return@LaunchedEffect
+        val local = (vm.position.value - c.startUs).coerceIn(0, c.durationUs)
+        frame = withContext(Dispatchers.IO) { framePreview(vm, a, (c.source?.inUs ?: 0) + local, 640) }?.asImageBitmap()
+    }
     ChoiceChips(listOf(false to t("Pintar", "Paint"), true to t("Borrar", "Erase")), erase, { erase = it })
     LiveSlider(t("Tamaño del pincel", "Brush size"), radius, 0.01f..0.2f, 0.05f, format = ::pct, onLive = { radius = it }) { radius = it }
-    Canvas(Modifier.fillMaxWidth().height(220.dp).padding(horizontal = 16.dp).background(Color(0xFF30333C), RoundedCornerShape(8.dp))
+    val fr = frame
+    val aspect = fr?.let { it.width.toFloat() / it.height } ?: (16f / 9f)
+    Canvas(Modifier.padding(horizontal = 16.dp).fillMaxWidth().heightIn(max = 300.dp).aspectRatio(aspect, matchHeightConstraintsFirst = aspect < 1f).background(Color(0xFF30333C), RoundedCornerShape(8.dp))
         .pointerInput(erase, radius) {
             detectDragGestures(onDragStart = { o -> current = listOf(o.x / size.width, o.y / size.height) }, onDragEnd = {
                 if (current.size >= 2) onStrokes(m.strokes + com.zairvek.zaircut.core.model.BrushStroke(current, radius, erase)); current = emptyList()
             }) { ch, _ -> current = current + listOf((ch.position.x / size.width).coerceIn(0f, 1f), (ch.position.y / size.height).coerceIn(0f, 1f)) }
         }) {
+        fr?.let { drawImage(it, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt())) }
         val all = m.strokes + if (current.isNotEmpty()) listOf(com.zairvek.zaircut.core.model.BrushStroke(current, radius, erase)) else emptyList()
         for (s in all) {
             val path = Path()
             var i = 0
             while (i + 1 < s.points.size) { val x = s.points[i] * size.width; val y = s.points[i + 1] * size.height; if (i == 0) path.moveTo(x, y) else path.lineTo(x, y); i += 2 }
-            drawPath(path, if (s.erase) Color(0xFF30333C) else Color.White, style = Stroke(s.radius * 2 * size.width, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            drawPath(path, if (s.erase) Color(0xFF30333C).copy(alpha = 0.75f) else Color(0xFFFF3D6E).copy(alpha = 0.55f), style = Stroke(s.radius * 2 * size.width, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
         }
     }
     Row(Modifier.padding(horizontal = 8.dp)) { TextButton(onClick = { onStrokes(m.strokes.dropLast(1)) }) { Text(t("Deshacer trazo", "Undo stroke")) }; TextButton(onClick = { onStrokes(emptyList()) }) { Text(t("Borrar todo", "Clear")) } }
-    Hint(t("Blanco = visible. El área corresponde al fotograma completo del clip.", "White = visible. The area matches the clip's full frame."))
+    Hint(t("Lo pintado en rosa queda visible; el resto del clip se oculta.", "The area painted pink stays visible; the rest of the clip is hidden."))
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -581,10 +635,11 @@ fun FilterPanel(vm: EditorViewModel, ids: List<String>, current: FilterRef?) {
     val label = Tr.t("Filtro", "Filter")
     fun apply(f: FilterRef?) = vm.edit(label) { pr -> ids.fold(pr) { acc, id -> TimelineOps.updateClip(acc, id) { it.copy(visual = it.visual.copy(filter = f)) } } }
     ChoiceChips(Filters.categories.map { (id, n) -> id to (if (lang == "en") n.second else n.first) } + listOf("fav" to t("Favoritos", "Favorites"), "lut" to "LUT"), cat, { cat = it })
+    val base = rememberPlayheadFrame(vm, ids.singleOrNull()?.let { vm.current.findClip(it)?.second })
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterTile(t("Ninguno", "None"), current == null, null) { apply(null) }
+        FilterTile(t("Ninguno", "None"), current == null, null, base) { apply(null) }
         val list = when (cat) { "fav" -> Filters.all.filter { "filter:${it.id}" in favorites }; "lut" -> emptyList(); else -> Filters.all.filter { it.category == cat } }
-        list.forEach { f -> FilterTile(if (lang == "en") f.nameEn else f.nameEs, current?.id == f.id, f.fn, onLong = { vm.container.library.toggleFavorite("filter:${f.id}") }) { apply(FilterRef(f.id, current?.intensity ?: 1f)) } }
+        list.forEach { f -> FilterTile(if (lang == "en") f.nameEn else f.nameEs, current?.id == f.id, f.fn, base, onLong = { vm.container.library.toggleFavorite("filter:${f.id}") }) { apply(FilterRef(f.id, current?.intensity ?: 1f)) } }
         if (cat == "lut") luts.forEach { l -> FilterTile(l.title, current?.lutPath == vm.container.library.file(l).absolutePath, null) { apply(FilterRef("lut:${l.id}", current?.intensity ?: 1f, vm.container.library.file(l).absolutePath)) } }
     }
     if (cat == "lut" && luts.isEmpty()) Hint(t("Importa archivos .cube en Recursos → LUT.", "Import .cube files in Library → LUT."))
@@ -592,27 +647,98 @@ fun FilterPanel(vm: EditorViewModel, ids: List<String>, current: FilterRef?) {
     current?.let { f -> LiveSlider(t("Intensidad", "Intensity"), f.intensity, 0f..1f, 1f, format = ::pct, onLive = { v -> vm.live { pr -> ids.fold(pr) { acc, id -> TimelineOps.updateClip(acc, id) { it.copy(visual = it.visual.copy(filter = it.visual.filter?.copy(intensity = v))) } } } }) { vm.commit(label) } }
 }
 
+/**
+ * Fotograma del cursor (cuadrado de 128 px) con el que se dibujan las miniaturas de filtros y efectos.
+ * Usa el clip indicado si es video o imagen; si no, el clip principal que está bajo el cursor.
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-private fun FilterTile(name: String, selected: Boolean, fn: ((FloatArray) -> Unit)?, onLong: () -> Unit = {}, onClick: () -> Unit) {
-    // muestra: degradado de colores de prueba pasados por el filtro
+fun rememberPlayheadFrame(vm: EditorViewModel, clip: Clip?): Pair<String, android.graphics.Bitmap>? {
+    val pos = vm.position.value
+    val p = vm.current
+    val c = clip?.takeIf { (it.kind == ClipKind.VIDEO || it.kind == ClipKind.IMAGE) && it.source != null }
+        ?: p.mainTrack.clips.firstOrNull { it.contains(pos) && it.source != null } ?: p.mainTrack.clips.firstOrNull { it.source != null }
+    val local = c?.let { (pos - it.startUs).coerceIn(0, it.durationUs) } ?: 0L
+    val srcUs = c?.let { (it.source?.inUs ?: 0) + local } ?: 0L
+    // la clave cambia por clip y por décima de segundo: no se recalcula en cada fotograma de reproducción
+    val key = c?.let { "${it.id}@${srcUs / 100_000}" }
+    val st = produceState<Pair<String, android.graphics.Bitmap>?>(null, key) {
+        val cc = c ?: return@produceState
+        val a = p.asset(cc.source?.mediaId) ?: return@produceState
+        value = withContext(Dispatchers.IO) {
+            framePreview(vm, a, srcUs, 256)?.let { b ->
+                val side = minOf(b.width, b.height)
+                val sq = android.graphics.Bitmap.createBitmap(b, (b.width - side) / 2, (b.height - side) / 2, side, side)
+                key!! to android.graphics.Bitmap.createScaledBitmap(sq, 128, 128, true)
+            }
+        }
+    }
+    return st.value
+}
+
+/** Aplica la función de color de un filtro a cada píxel de una miniatura. */
+private fun filtered(base: android.graphics.Bitmap, fn: (FloatArray) -> Unit): android.graphics.Bitmap {
+    val w = base.width; val h = base.height
+    val px = IntArray(w * h); base.getPixels(px, 0, w, 0, 0, w, h)
+    val c = FloatArray(3)
+    for (i in px.indices) {
+        val v = px[i]
+        c[0] = ((v shr 16) and 0xFF) / 255f; c[1] = ((v shr 8) and 0xFF) / 255f; c[2] = (v and 0xFF) / 255f
+        fn(c)
+        px[i] = (0xFF shl 24) or ((c[0].coerceIn(0f, 1f) * 255).toInt() shl 16) or ((c[1].coerceIn(0f, 1f) * 255).toInt() shl 8) or (c[2].coerceIn(0f, 1f) * 255).toInt()
+    }
+    return android.graphics.Bitmap.createBitmap(px, w, h, android.graphics.Bitmap.Config.ARGB_8888)
+}
+
+@Composable
+private fun FilterTile(name: String, selected: Boolean, fn: ((FloatArray) -> Unit)?, base: Pair<String, android.graphics.Bitmap>? = null, onLong: () -> Unit = {}, onClick: () -> Unit) {
+    // miniatura: el fotograma del cursor pasado por el filtro; sin fotograma, colores de prueba
+    val img by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, base?.first, fn) {
+        val b = base?.second ?: return@produceState
+        value = withContext(Dispatchers.Default) { (if (fn != null) filtered(b, fn) else b).asImageBitmap() }
+    }
     val swatch = remember(fn) {
         listOf(floatArrayOf(0.85f, 0.65f, 0.5f), floatArrayOf(0.3f, 0.55f, 0.85f), floatArrayOf(0.35f, 0.7f, 0.35f), floatArrayOf(0.2f, 0.2f, 0.25f)).map { c -> val x = c.copyOf(); fn?.invoke(x); Color(x[0].coerceIn(0f, 1f), x[1].coerceIn(0f, 1f), x[2].coerceIn(0f, 1f)) }
     }
     Column(Modifier.width(76.dp).pointerInput(Unit) { detectTapGestures(onTap = { onClick() }, onLongPress = { onLong() }) }, horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)).border(if (selected) 3.dp else 0.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp))) {
-            swatch.forEach { col -> Box(Modifier.weight(1f).height(64.dp).background(col)) }
+        Box(Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)).border(if (selected) 3.dp else 0.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp))) {
+            val im = img
+            if (im != null) androidx.compose.foundation.Image(im, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            else Row(Modifier.fillMaxSize()) { swatch.forEach { col -> Box(Modifier.weight(1f).height(64.dp).background(col)) } }
         }
         Text(name, style = MaterialTheme.typography.labelSmall, maxLines = 2, textAlign = TextAlign.Center)
     }
 }
 
+/** Botón de efecto con miniatura: el fotograma del cursor dibujado con el efecto (mismo shader que el video). */
 @Composable
-fun EffectGrid(selected: String?, onPick: (String) -> Unit) {
+private fun EffectTile(e: com.zairvek.zaircut.core.catalog.EffectDef, base: Pair<String, android.graphics.Bitmap>?, selected: Boolean, onClick: () -> Unit) {
+    val lang = LocalLang.current
+    val img by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, base?.first, e.id) {
+        val (k, b) = base ?: return@produceState
+        value = com.zairvek.zaircut.engine.gl.EffectThumbnails.render(b, k, e.id)?.asImageBitmap()
+    }
+    Column(Modifier.width(76.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(if (selected) 3.dp else 0.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+            val im = img
+            if (im != null) androidx.compose.foundation.Image(im, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            else Icon(Icons.Filled.AutoFixHigh, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (e.animated) Text("✦", Modifier.align(Alignment.TopEnd).padding(4.dp), color = Color.White, style = MaterialTheme.typography.labelSmall)
+        }
+        Text(if (lang == "en") e.nameEn else e.nameEs, style = MaterialTheme.typography.labelSmall, maxLines = 2, textAlign = TextAlign.Center)
+    }
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+fun EffectGrid(selected: String?, vm: EditorViewModel, clip: Clip? = null, onPick: (String) -> Unit) {
     val lang = LocalLang.current
     var cat by remember { mutableStateOf("basic") }
+    val base = rememberPlayheadFrame(vm, clip)
     ChoiceChips(Effects.categories.map { (id, n) -> id to (if (lang == "en") n.second else n.first) }, cat, { cat = it })
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Effects.all.filter { it.category == cat }.forEach { e -> FilterChip(selected = selected == e.id, onClick = { onPick(e.id) }, label = { Text((if (lang == "en") e.nameEn else e.nameEs) + if (e.animated) " ✦" else "") }) }
+        Effects.all.filter { it.category == cat }.forEach { e -> EffectTile(e, base, selected == e.id) { onPick(e.id) } }
     }
 }
 
@@ -621,7 +747,7 @@ fun EffectGrid(selected: String?, onPick: (String) -> Unit) {
 private fun EffectsPanel(vm: EditorViewModel, c: Clip) {
     val lang = LocalLang.current
     Hint(t("Hasta 4 efectos por clip. ✦ = efecto animado.", "Up to 4 effects per clip. ✦ = animated effect."))
-    EffectGrid(null) { id ->
+    EffectGrid(null, vm, c) { id ->
         if (c.visual.effects.size >= 4) { vm.message.value = Tr.t("Máximo 4 efectos por clip", "Maximum 4 effects per clip"); return@EffectGrid }
         vm.updateClip(Tr.t("Efecto", "Effect"), c.id) { it.copy(visual = it.visual.copy(effects = it.visual.effects + EffectInstance(Ids.new("fx"), id, Effects.byId(id)?.params?.firstOrNull()?.default ?: 0.5f))) }
     }
@@ -810,6 +936,8 @@ private fun ProgressPanel(vm: EditorViewModel) {
     }
 }
 
+private const val COVER_LABEL = "Portada"
+
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 private fun CoverPanel(vm: EditorViewModel) {
@@ -828,11 +956,23 @@ private fun CoverPanel(vm: EditorViewModel) {
     ToggleRow(t("Mostrar la portada al inicio del video", "Show cover at the start of the video"), p.cover.embedAsFirstFrame, { v ->
         vm.edit(Tr.t("Portada", "Cover")) { pr ->
             var np = pr.copy(cover = pr.cover.copy(embedAsFirstFrame = v))
+            // el clip de portada se marca con la etiqueta «Portada» para poder quitarlo al desactivar la opción
+            np.mainTrack.clips.firstOrNull { it.label == COVER_LABEL }?.let { old -> np = TimelineOps.delete(np, old.id) }
             if (v) {
-                // inserta un fotograma de portada de 0,5 s al comienzo
-                val src = pr.cover.imageMediaId?.let { pr.asset(it) }
-                if (src != null) np = TimelineOps.insertIntoMain(np, listOf(src), 0, 500_000).first
-                else pr.mainTrack.clips.firstOrNull { it.startUs <= pr.cover.timeUs && it.endUs > pr.cover.timeUs && it.kind == ClipKind.VIDEO }?.let { c -> np = TimelineOps.freezeFrame(np, c.id, pr.cover.timeUs, 500_000).first.let { fp -> val frz = fp.mainTrack.clips.first { it.label == "Congelado" && it.durationUs == 500_000L }; TimelineOps.reorderMain(fp, fp.mainTrack.clips.indexOf(frz), 0) } }
+                // inserta 0,5 s de portada al comienzo: la imagen elegida o el fotograma del instante elegido
+                val main0 = pr.mainTrack.clips.firstOrNull { it.label != COVER_LABEL && it.startUs <= pr.cover.timeUs && it.endUs > pr.cover.timeUs }
+                val src = pr.cover.imageMediaId?.let { pr.asset(it) } ?: main0?.takeIf { it.kind == ClipKind.IMAGE }?.let { pr.asset(it.source?.mediaId) }
+                if (src != null) {
+                    val (ip, ids) = TimelineOps.insertIntoMain(np, listOf(src), 0, 500_000)
+                    np = ids.firstOrNull()?.let { id -> TimelineOps.updateClip(ip, id) { it.copy(label = COVER_LABEL) } } ?: ip
+                } else if (main0 != null && main0.kind == ClipKind.VIDEO) {
+                    val target = np.mainTrack.clips.firstOrNull { it.startUs <= pr.cover.timeUs && it.endUs > pr.cover.timeUs && it.kind == ClipKind.VIDEO }
+                    if (target != null) {
+                        val (fp, frzId) = TimelineOps.freezeFrame(np, target.id, pr.cover.timeUs, 500_000)
+                        val idx = fp.mainTrack.clips.indexOfFirst { it.id == frzId }
+                        np = TimelineOps.updateClip(TimelineOps.reorderMain(fp, idx, 0), frzId) { it.copy(label = COVER_LABEL) }
+                    }
+                }
             }
             np
         }
@@ -845,18 +985,18 @@ private fun WatermarkPanel(vm: EditorViewModel) {
     val p = vm.current
     val wm = p.watermark ?: WatermarkSettings()
     Hint(t("ZairCut no añade ninguna marca de agua obligatoria. Aquí puedes poner la tuya.", "ZairCut never adds a mandatory watermark. You can add your own here."))
-    ToggleRow(t("Usar marca propia", "Use own watermark"), wm.enabled, { v -> vm.edit(Tr.t("Marca", "Watermark")) { it.copy(watermark = wm.copy(enabled = v)) } })
+    ToggleRow(t("Usar marca propia", "Use own watermark"), wm.enabled, { v -> vm.edit(Tr.t("Marca", "Watermark")) { it.copy(watermark = (it.watermark ?: WatermarkSettings()).copy(enabled = v), export = it.export.copy(includeWatermark = v)) } })
     var text by remember { mutableStateOf(wm.text ?: "") }
     OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().padding(16.dp), label = { Text(t("Texto (opcional)", "Text (optional)")) }, singleLine = true)
-    TextButton(onClick = { vm.edit(Tr.t("Marca", "Watermark")) { it.copy(watermark = wm.copy(text = text.ifBlank { null })) } }, modifier = Modifier.padding(horizontal = 8.dp)) { Text(t("Aplicar texto", "Apply text")) }
+    TextButton(onClick = { vm.edit(Tr.t("Marca", "Watermark")) { it.copy(watermark = (it.watermark ?: WatermarkSettings()).copy(text = text.ifBlank { null })) } }, modifier = Modifier.padding(horizontal = 8.dp)) { Text(t("Aplicar texto", "Apply text")) }
     val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.runTask(Tr.t("Importando", "Importing"), false) { _ ->
             val a = vm.container.importer.import(uri)
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { vm.edit(Tr.t("Marca", "Watermark")) { pr -> TimelineOps.addMedia(pr, listOf(a)).copy(watermark = (pr.watermark ?: WatermarkSettings()).copy(imageMediaId = a.id, enabled = true)) } }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { vm.edit(Tr.t("Marca", "Watermark")) { pr -> TimelineOps.addMedia(pr, listOf(a)).copy(watermark = (pr.watermark ?: WatermarkSettings()).copy(imageMediaId = a.id, enabled = true), export = pr.export.copy(includeWatermark = true)) } }
         }
     }
     OutlinedButton(onClick = { pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.padding(horizontal = 16.dp)) { Text(t("Usar un logotipo (PNG)", "Use a logo (PNG)")) }
-    ChoiceChips(WatermarkPosition.entries.map { it to when (it) { WatermarkPosition.TOP_LEFT -> t("Arriba izq.", "Top left"); WatermarkPosition.TOP_RIGHT -> t("Arriba der.", "Top right"); WatermarkPosition.BOTTOM_LEFT -> t("Abajo izq.", "Bottom left"); WatermarkPosition.BOTTOM_RIGHT -> t("Abajo der.", "Bottom right") } }, wm.position, { v -> vm.edit(Tr.t("Marca", "Watermark")) { it.copy(watermark = wm.copy(position = v)) } })
+    ChoiceChips(WatermarkPosition.entries.map { it to when (it) { WatermarkPosition.TOP_LEFT -> t("Arriba izq.", "Top left"); WatermarkPosition.TOP_RIGHT -> t("Arriba der.", "Top right"); WatermarkPosition.BOTTOM_LEFT -> t("Abajo izq.", "Bottom left"); WatermarkPosition.BOTTOM_RIGHT -> t("Abajo der.", "Bottom right") } }, wm.position, { v -> vm.edit(Tr.t("Marca", "Watermark")) { it.copy(watermark = (it.watermark ?: WatermarkSettings()).copy(position = v)) } })
     LiveSlider(t("Opacidad", "Opacity"), wm.opacity, 0.1f..1f, 0.7f, format = ::pct, onLive = { v -> vm.live { it.copy(watermark = (it.watermark ?: wm).copy(opacity = v)) } }) { vm.commit(Tr.t("Marca", "Watermark")) }
     LiveSlider(t("Tamaño", "Size"), wm.size, 0.04f..0.4f, 0.12f, format = ::pct, onLive = { v -> vm.live { it.copy(watermark = (it.watermark ?: wm).copy(size = v)) } }) { vm.commit(Tr.t("Marca", "Watermark")) }
     ToggleRow(t("Incluir al exportar", "Include when exporting"), p.export.includeWatermark, { v -> vm.edit(Tr.t("Marca", "Watermark")) { it.copy(export = it.export.copy(includeWatermark = v)) } })
@@ -927,7 +1067,14 @@ private fun EqPanel(vm: EditorViewModel, c: Clip) {
     Equalizer.FREQS.forEachIndexed { i, f ->
         LiveSlider(if (f >= 1000) "${(f / 1000).toInt()} kHz" else "${f.toInt()} Hz", eq.gainsDb[i], -12f..12f, 0f, format = { "%+.0f dB".format(it) }, onLive = { v -> vm.liveClip(c.id) { it.copy(audio = it.audio.copy(eq = it.audio.eq.copy(enabled = true, presetId = null, gainsDb = it.audio.eq.gainsDb.toMutableList().also { g -> g[i] = v }))) } }) { vm.commit("EQ") }
     }
-    ToggleRow(t("Normalizar volumen (−14 LUFS)", "Normalize loudness (−14 LUFS)"), c.audio.normalize, { v -> vm.updateClip(Tr.t("Normalizar", "Normalize"), c.id) { it.copy(audio = it.audio.copy(normalize = v)) } }, t("Iguala la sonoridad percibida. Se calcula al exportar.", "Evens out perceived loudness. Computed on export."))
+    ToggleRow(t("Normalizar volumen (−14 LUFS)", "Normalize loudness (−14 LUFS)"), c.audio.normalize, { v ->
+        vm.updateClip(Tr.t("Normalizar", "Normalize"), c.id) { it.copy(audio = it.audio.copy(normalize = v)) }
+        // se mide ya la sonoridad (en el teléfono) para que la vista previa suene igual que la exportación
+        if (v) vm.runTask(Tr.t("Midiendo volumen", "Measuring loudness"), false) { _ ->
+            com.zairvek.zaircut.engine.LoudnessCache.computeMissing(vm.getApplication(), vm.current, vm.resolver)
+            withContext(Dispatchers.Main) { vm.refreshPreview() }
+        }
+    }, t("Iguala la sonoridad percibida de este clip.", "Evens out this clip's perceived loudness."))
     ToggleRow(t("Limitador", "Limiter"), c.audio.limiter, { v -> vm.updateClip(Tr.t("Limitador", "Limiter"), c.id) { it.copy(audio = it.audio.copy(limiter = v)) } }, t("Evita picos que saturen (techo −1 dB).", "Prevents clipping peaks (−1 dB ceiling)."))
 }
 

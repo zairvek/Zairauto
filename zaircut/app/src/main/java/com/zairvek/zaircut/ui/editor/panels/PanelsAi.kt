@@ -389,21 +389,29 @@ private fun CutoutPanel(vm: EditorViewModel, c: Clip) {
     }
 }
 
+/**
+ * Detecta el rostro del clip con ML Kit (en el teléfono) y deja el retoque listo. Lo usan el panel de Retoque
+ * y la cámara cuando se graba con «belleza» (antes el retoque de la cámara no hacía nada sin este paso).
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
+fun detectFacesFor(vm: EditorViewModel, clipId: String) {
+    vm.runTask(Tr.t("Analizando rostro", "Analyzing face")) { prog ->
+        val c = vm.current.findClip(clipId)?.second ?: error("Clip no encontrado")
+        val a = vm.current.asset(c.source?.mediaId) ?: error("Sin recurso")
+        val f = File(vm.files.derived, "faces_${c.id}.json")
+        val track = LocalAi(vm.getApplication(), vm.resolver).faces(a, c, f, 10f, prog)
+        if (track.frames.isEmpty()) error(Tr.t("No se detectó ningún rostro", "No face detected"))
+        withContext(Dispatchers.Main) { vm.updateClip(Tr.t("Retoque", "Retouch"), c.id) { it.copy(visual = it.visual.copy(retouch = (it.visual.retouch ?: RetouchSettings(smoothSkin = 0.4f)).copy(faceTrackPath = vm.files.rel(f)))) } }
+    }
+}
+
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 private fun RetouchPanel(vm: EditorViewModel, c: Clip) {
     val r = c.visual.retouch
     Hint(t("Detecta el rostro con ML Kit (local) y aplica retoques graduables. Cada ajuste se puede desactivar.", "Detects the face with ML Kit (local) and applies adjustable retouching. Each control can be turned off."))
     if (r?.faceTrackPath == null) {
-        Button(onClick = {
-            vm.runTask(Tr.t("Analizando rostro", "Analyzing face")) { prog ->
-                val a = vm.current.asset(c.source?.mediaId) ?: error("Sin recurso")
-                val f = File(vm.files.derived, "faces_${c.id}.json")
-                val track = LocalAi(vm.getApplication(), vm.resolver).faces(a, c, f, 10f, prog)
-                if (track.frames.isEmpty()) error(Tr.t("No se detectó ningún rostro", "No face detected"))
-                withContext(Dispatchers.Main) { vm.updateClip(Tr.t("Retoque", "Retouch"), c.id) { it.copy(visual = it.visual.copy(retouch = (it.visual.retouch ?: RetouchSettings()).copy(faceTrackPath = vm.files.rel(f), smoothSkin = 0.4f))) } }
-            }
-        }, modifier = Modifier.padding(16.dp)) { Text(t("Detectar rostro", "Detect face")) }
+        Button(onClick = { detectFacesFor(vm, c.id) }, modifier = Modifier.padding(16.dp)) { Text(t("Detectar rostro", "Detect face")) }
         return
     }
     ToggleRow(t("Retoque activo", "Retouch on"), r.enabled, { v -> vm.updateClip(Tr.t("Retoque", "Retouch"), c.id) { it.copy(visual = it.visual.copy(retouch = it.visual.retouch?.copy(enabled = v))) } })
@@ -484,17 +492,20 @@ private fun TrackingPanel(vm: EditorViewModel, c: Clip) {
         }
         c.tracking?.let { tb ->
             SectionTitle(t("Revisar y corregir", "Review and correct"))
-            Hint(t("Mueve el cursor a un instante donde el elemento se desvía y pulsa \"Corregir aquí\": se usará la posición actual del elemento.", "Move the playhead to where the item drifts and press \"Correct here\": the item's current position will be used."))
-            TextButton(onClick = {
+            Hint(t("Mueve el cursor a un instante donde el elemento se desvía, marca en el fotograma dónde está el objeto y pulsa \"Corregir aquí\". La trayectoria se ajusta alrededor de ese instante.", "Move the playhead to where the item drifts, mark where the object is on the frame and press \"Correct here\". The path is adjusted around that moment."))
+            val tgtClip = p.findClip(tb.targetClipId)?.second
+            var fix by remember { mutableStateOf<RectF?>(null) }
+            if (tgtClip != null) BoxPicker(vm, tgtClip) { fix = it }
+            TextButton(enabled = fix != null && tgtClip != null, onClick = {
+                val b = fix!!
                 vm.runTask(Tr.t("Corrigiendo", "Correcting"), false) { _ ->
                     val f = vm.files.resolve(tb.dataPath)
                     val data = DerivedJson.readTrack(f) ?: error("Sin datos")
                     val tgt = p.findClip(tb.targetClipId)?.second ?: error("Objetivo no encontrado")
-                    val local = vm.position.value - tgt.startUs
-                    val sample = data.sample(local) ?: return@runTask
-                    // pequeño desplazamiento hacia el centro del elemento actual
-                    DerivedJson.writeTrack(f, data.correct(local, sample.x + (c.visual.transform.x - 0.5f) * 0.0f, sample.y))
-                    withContext(Dispatchers.Main) { vm.refreshPreview() }
+                    val local = (vm.position.value - tgt.startUs).coerceIn(0, tgt.durationUs - 1)
+                    // el recuadro marcado está en las mismas coordenadas del fotograma que la trayectoria
+                    DerivedJson.writeTrack(f, data.correct(local, b.centerX(), b.centerY()))
+                    withContext(Dispatchers.Main) { vm.refreshPreview(); vm.message.value = Tr.t("Trayectoria corregida", "Path corrected") }
                 }
             }) { Text(t("Corregir aquí", "Correct here")) }
             ToggleRow(t("Seguir también escala", "Follow scale too"), tb.followScale, { v -> vm.updateClip(Tr.t("Seguimiento", "Tracking"), c.id) { it.copy(tracking = it.tracking?.copy(followScale = v)) } })
@@ -696,7 +707,7 @@ private fun EnhancerPanel(vm: EditorViewModel, c: Clip) {
 private fun AiHubPanel(vm: EditorViewModel) {
     val nav = LocalNav.current
     val items = listOf(
-        "captions" to t("Subtítulos automáticos", "Auto captions"), "beats" to "AI Beats", "music" to "AI Music", "sfx" to "AI Sound Effects",
+        "captions" to t("Subtítulos automáticos", "Auto captions"), "beats" to t("Detectar ritmo", "Beat detection"), "music" to t("Generar música", "Generate music"), "sfx" to t("Efectos de sonido", "Sound effects"),
         "tts" to t("Texto a voz", "Text to speech"), "voice_clone" to t("Clonar mi voz", "Clone my voice"), "edit_speech" to "Edit Speech",
         "text_to_video" to t("Texto a video", "Text to video"), "image_to_video" to t("Imagen a video", "Image to video"), "story_to_video" to t("Historia a video", "Story to video"),
         "product_ad" to t("Video publicitario", "Product ad"), "video_to_video" to t("Video a video", "Video to video"), "ai_show" to "AI Show", "upscale" to t("Aumentar resolución", "Upscale"),
@@ -705,7 +716,12 @@ private fun AiHubPanel(vm: EditorViewModel) {
     FlowRow(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items.forEach { (id, name) ->
             OutlinedButton(onClick = {
-                when (id) { "captions", "beats" -> vm.panel.value = id; else -> { vm.save(true); nav.go(Route.AiTool(id, vm.current.id)) } }
+                when (id) {
+                    "captions", "beats" -> vm.panel.value = id
+                    // música, efectos y voz se generan en el teléfono desde el panel de audio
+                    "music", "sfx", "tts" -> { vm.audioTab = id; vm.panel.value = "audio" }
+                    else -> { vm.save(true); nav.go(Route.AiTool(id, vm.current.id)) }
+                }
             }) { Text(name) }
         }
     }

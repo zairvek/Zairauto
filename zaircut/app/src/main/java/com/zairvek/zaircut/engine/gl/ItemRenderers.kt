@@ -170,7 +170,9 @@ object TextRenderer {
             val sp = TextPaint(paint).apply { style = Paint.Style.STROKE; this.strokeWidth = strokeW * 2; strokeJoin = Paint.Join.ROUND; color = st.strokeColor.argb() }
             build(strokeText, sp).draw(c)
         }
-        if (shadow > 0f) paint.setShadowLayer(shadow, st.shadowDx * textSize, st.shadowDy * textSize, st.shadowColor.argb())
+        // sombra también sin desenfoque (sombra dura) si tiene desplazamiento; setShadowLayer necesita radio > 0
+        val hasOffset = st.shadowDx != 0f || st.shadowDy != 0f
+        if (shadow > 0f || hasOffset) paint.setShadowLayer(max(shadow, 0.5f), st.shadowDx * textSize, st.shadowDy * textSize, st.shadowColor.argb())
         layout.draw(c)
         return Result(bmp, bw / renderScale, bh / renderScale)
     }
@@ -211,6 +213,7 @@ object StickerRenderer {
         val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; style = Paint.Style.STROKE; strokeWidth = size * 0.07f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
         val s = size.toFloat()
         val t = (localUs / 1e6).toFloat()
+        fun tinted(default: Int) = st.tint?.argb() ?: default
         when (st.assetId) {
             "shape:arrow", "shape:arrow_bounce" -> {
                 val dy = if (st.assetId == "shape:arrow_bounce") sin(t * 6f) * s * 0.08f else 0f
@@ -231,24 +234,24 @@ object StickerRenderer {
                     val tw = 0.5f + 0.5f * sin(t * 5f + i * 2f)
                     val cx = s * (0.3f + 0.25f * i); val cy = s * (0.35f + 0.2f * (i % 2)); val r = s * 0.18f * tw
                     val p = Path().apply { moveTo(cx, cy - r); lineTo(cx + r * 0.25f, cy - r * 0.25f); lineTo(cx + r, cy); lineTo(cx + r * 0.25f, cy + r * 0.25f); lineTo(cx, cy + r); lineTo(cx - r * 0.25f, cy + r * 0.25f); lineTo(cx - r, cy); lineTo(cx - r * 0.25f, cy - r * 0.25f); close() }
-                    c.drawPath(p, Paint(fill).apply { color = palette[1] })
+                    c.drawPath(p, Paint(fill).apply { color = tinted(palette[1]) })
                 }
             }
-            "shape:check" -> { val p = Path().apply { moveTo(s * 0.15f, s * 0.55f); lineTo(s * 0.4f, s * 0.78f); lineTo(s * 0.85f, s * 0.25f) }; c.drawPath(p, Paint(stroke).apply { color = palette[3]; strokeWidth = s * 0.12f }) }
-            "shape:cross" -> { val p = Path().apply { moveTo(s * 0.2f, s * 0.2f); lineTo(s * 0.8f, s * 0.8f); moveTo(s * 0.8f, s * 0.2f); lineTo(s * 0.2f, s * 0.8f) }; c.drawPath(p, Paint(stroke).apply { color = 0xFFFF1744.toInt(); strokeWidth = s * 0.12f }) }
+            "shape:check" -> { val p = Path().apply { moveTo(s * 0.15f, s * 0.55f); lineTo(s * 0.4f, s * 0.78f); lineTo(s * 0.85f, s * 0.25f) }; c.drawPath(p, Paint(stroke).apply { color = tinted(palette[3]); strokeWidth = s * 0.12f }) }
+            "shape:cross" -> { val p = Path().apply { moveTo(s * 0.2f, s * 0.2f); lineTo(s * 0.8f, s * 0.8f); moveTo(s * 0.8f, s * 0.2f); lineTo(s * 0.2f, s * 0.8f) }; c.drawPath(p, Paint(stroke).apply { color = tinted(0xFFFF1744.toInt()); strokeWidth = s * 0.12f }) }
             "shape:bubble" -> {
-                val w = Paint(fill).apply { color = Color.WHITE }
+                val w = Paint(fill).apply { color = tinted(Color.WHITE) }
                 c.drawRoundRect(RectF(s * 0.05f, s * 0.1f, s * 0.95f, s * 0.7f), s * 0.15f, s * 0.15f, w)
                 c.drawPath(Path().apply { moveTo(s * 0.25f, s * 0.65f); lineTo(s * 0.2f, s * 0.9f); lineTo(s * 0.45f, s * 0.68f); close() }, w)
             }
-            "shape:frame" -> c.drawRect(RectF(s * 0.05f, s * 0.05f, s * 0.95f, s * 0.95f), Paint(stroke).apply { color = Color.WHITE })
+            "shape:frame" -> c.drawRect(RectF(s * 0.05f, s * 0.05f, s * 0.95f, s * 0.95f), Paint(stroke).apply { color = tinted(Color.WHITE) })
             "shape:badge_new", "shape:badge_sale", "shape:subscribe", "shape:like" -> {
                 val label = when (st.assetId) { "shape:badge_new" -> "NUEVO"; "shape:badge_sale" -> "OFERTA"; "shape:subscribe" -> "SEGUIR"; else -> "♥ ME GUSTA" }
-                val bg = when (st.assetId) { "shape:badge_new" -> palette[2]; "shape:badge_sale" -> palette[1]; "shape:subscribe" -> 0xFFFF1744.toInt(); else -> palette[0] }
+                val bg = st.tint?.argb() ?: when (st.assetId) { "shape:badge_new" -> palette[2]; "shape:badge_sale" -> palette[1]; "shape:subscribe" -> 0xFFFF1744.toInt(); else -> palette[0] }
                 val pop = if (st.assetId == "shape:subscribe" || st.assetId == "shape:like") 1f + 0.08f * max(0f, sin(t * 4f)) else 1f
                 c.save(); c.scale(pop, pop, s / 2, s / 2)
                 c.drawRoundRect(RectF(s * 0.02f, s * 0.32f, s * 0.98f, s * 0.68f), s * 0.18f, s * 0.18f, Paint(fill).apply { color = bg })
-                val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = if (bg == palette[1] || bg == palette[2]) Color.BLACK else Color.WHITE; textSize = s * 0.16f; typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER }
+                val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = if (androidx.core.graphics.ColorUtils.calculateLuminance(bg) > 0.55) Color.BLACK else Color.WHITE; textSize = s * 0.16f; typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER }
                 c.drawText(label, s / 2, s * 0.56f, tp)
                 c.restore()
             }
@@ -260,7 +263,7 @@ object StickerRenderer {
                 val k = 0.6f + 0.4f * ((t * 2f) % 1f)
                 for (i in 0 until 12) {
                     val a = i * PI.toFloat() / 6
-                    c.drawLine(s / 2 + cos(a) * s * 0.15f * k, s / 2 + sin(a) * s * 0.15f * k, s / 2 + cos(a) * s * 0.45f * k, s / 2 + sin(a) * s * 0.45f * k, Paint(stroke).apply { color = palette[i % palette.size] })
+                    c.drawLine(s / 2 + cos(a) * s * 0.15f * k, s / 2 + sin(a) * s * 0.15f * k, s / 2 + cos(a) * s * 0.45f * k, s / 2 + sin(a) * s * 0.45f * k, Paint(stroke).apply { color = tinted(palette[i % palette.size]) })
                 }
             }
             "shape:loading" -> c.drawArc(RectF(s * 0.15f, s * 0.15f, s * 0.85f, s * 0.85f), (t * 360f) % 360f, 270f, false, stroke)
@@ -297,7 +300,8 @@ object ProgressRenderer {
         val barW = (canvasW - 2 * margin).coerceAtLeast(10f)
         val th = max(2f, pb.thickness * canvasH)
         val labelSize = pb.labelSize * canvasH
-        val labels = pb.showLabels && pb.points.any { it.label.isNotBlank() }
+        // el estilo «línea con etiquetas» muestra siempre los nombres de los capítulos
+        val labels = (pb.showLabels || pb.style == ProgressBarStyle.LINE_WITH_LABELS) && pb.points.any { it.label.isNotBlank() }
         val h = (th + (if (labels) labelSize * 1.6f else 0f) + 4).toInt()
         val bmp = Bitmap.createBitmap(barW.toInt() + 2, h.coerceAtLeast(4), Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -308,9 +312,16 @@ object ProgressRenderer {
         val top = if (labels) labelSize * 1.6f else 2f
         val points = pb.points.sortedBy { it.timeUs }
         when (pb.style) {
-            ProgressBarStyle.BAR, ProgressBarStyle.LINE_WITH_LABELS -> {
+            ProgressBarStyle.BAR -> {
                 c.drawRoundRect(RectF(1f, top, barW, top + th), r, r, track)
                 c.drawRoundRect(RectF(1f, top, max(1f + th, barW * frac), top + th), r, r, fill)
+            }
+            ProgressBarStyle.LINE_WITH_LABELS -> {
+                // línea fina con una marca vertical en cada capítulo
+                val lt = max(1.5f, th * 0.35f); val mid = top + th / 2
+                c.drawRect(RectF(1f, mid - lt / 2, barW, mid + lt / 2), track)
+                c.drawRect(RectF(1f, mid - lt / 2, max(1f + lt, barW * frac), mid + lt / 2), fill)
+                for (p in points) { val x = p.timeUs.toFloat() / durationUs * barW; c.drawRect(RectF(x - lt / 2, top, x + lt / 2, top + th), if (p.timeUs <= timeUs) fill else track) }
             }
             ProgressBarStyle.SEGMENTED -> {
                 val bounds = (listOf(0L) + points.map { it.timeUs } + listOf(durationUs)).distinct().sorted()

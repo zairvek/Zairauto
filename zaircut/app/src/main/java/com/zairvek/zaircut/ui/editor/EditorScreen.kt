@@ -206,7 +206,7 @@ fun EditorScreen(projectId: String, preferAutosave: Boolean) {
                         IconButton(onClick = vm::undo, enabled = canUndo, modifier = Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Filled.Undo, t("Deshacer", "Undo"), Modifier.size(20.dp)) }
                         IconButton(onClick = vm::redo, enabled = canRedo, modifier = Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Filled.Redo, t("Rehacer", "Redo"), Modifier.size(20.dp)) }
                         val sel = vm.selectedClip
-                        if (sel != null && sel.second.kind != ClipKind.EFFECT) {
+                        if (sel != null && sel.second.kind != ClipKind.EFFECT && sel.second.kind != ClipKind.AUDIO) {
                             val local = position - sel.second.startUs
                             val hasKf = sel.second.visual.keyframes.allTimes().any { kotlin.math.abs(it - local) < 40_000 }
                             IconButton(onClick = { toggleKeyframe(vm, sel.second, position) }, modifier = Modifier.size(36.dp)) {
@@ -238,7 +238,7 @@ fun EditorScreen(projectId: String, preferAutosave: Boolean) {
                             toggleTrack = { id, what -> vm.edit(Tr.t("Pista", "Track")) { pr -> val tr = pr.track(id)!!; if (what == "hide") TimelineOps.setTrackFlags(pr, id, hidden = !tr.hidden) else TimelineOps.setTrackFlags(pr, id, muted = !tr.muted) } },
                         ), if (landscape) Modifier.weight(1f) else Modifier.height(tlHeight))
                         val sel = vm.selectedClip
-                        EditorToolbar(sel?.second?.kind, sel?.first?.type == TrackType.MAIN, onTool = tool,
+                        EditorToolbar(sel?.second?.kind, sel?.first?.type == TrackType.MAIN, hidden = hiddenTools(sel?.second), onTool = tool,
                             onEdit = {
                                 // «Editar»: selecciona el clip principal bajo el cursor (o el primero)
                                 val main = p.mainTrack.clips
@@ -326,6 +326,8 @@ fun insertPending(vm: EditorViewModel, item: com.zairvek.zaircut.ui.ai.PendingIn
             item.sticker?.let { st -> val c = p.findClip(id)!!.second; p = TimelineOps.addSticker(p, st, c.startUs, c.durationUs).first }
             p
         }
+        // la belleza de la cámara necesita el rostro detectado para tener efecto
+        if (item.retouch && vm.current.findClip(id)?.second?.kind == ClipKind.VIDEO) com.zairvek.zaircut.ui.editor.panels.detectFacesFor(vm, id)
     }
 }
 
@@ -334,6 +336,11 @@ fun insertPending(vm: EditorViewModel, item: com.zairvek.zaircut.ui.ai.PendingIn
 fun onTool(vm: EditorViewModel, id: String) {
     val sel = vm.selectedClip
     val pos = vm.position.value
+    // herramientas de clip abiertas desde la búsqueda sin nada seleccionado: se avisa en lugar de no hacer nada
+    if (sel == null && id in setOf("split", "delete", "duplicate", "freeze", "extract_audio", "to_overlay")) {
+        vm.message.value = Tr.t("Primero toca un clip en la línea de tiempo para seleccionarlo.", "First tap a clip on the timeline to select it.")
+        return
+    }
     when (id) {
         "split" -> sel?.let { (_, c) -> vm.edit(Tr.t("Dividir", "Split")) { p -> TimelineOps.split(p, c.id, pos).first } }
         "delete" -> sel?.let { (_, c) -> vm.edit(Tr.t("Eliminar", "Delete")) { p -> TimelineOps.delete(p, c.id) }; vm.selection.value = null }
@@ -446,6 +453,16 @@ private fun PreviewSurface(vm: EditorViewModel, p: Project, selection: String?, 
             }
         }
     }
+}
+
+/** Herramientas que no tienen efecto sobre este elemento concreto y no se muestran. */
+fun hiddenTools(c: Clip?): Set<String> {
+    if (c == null) return emptySet()
+    val out = HashSet<String>()
+    val sid = c.sticker?.assetId ?: ""
+    // emojis e imágenes conservan sus colores
+    if (c.kind == ClipKind.STICKER && (sid.startsWith("emoji:") || sid.startsWith("media:") || c.sticker?.mediaId != null)) out += "sticker_color"
+    return out
 }
 
 /** Gira un vector [deg] grados en el sentido de las agujas del reloj (coordenadas de pantalla, y hacia abajo). */

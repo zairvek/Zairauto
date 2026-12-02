@@ -152,7 +152,7 @@ class GraphicsLayerProgram(private val scene: GraphicsScene, private val outW: I
         copy(curTex)
     }
 
-    private class Draw(val tex: Tex, val cx: Float, val cy: Float, val scale: Float, val rotation: Float, val opacity: Float, val blend: BlendMode)
+    private class Draw(val tex: Tex, val cx: Float, val cy: Float, val scale: Float, val rotation: Float, val opacity: Float, val blend: BlendMode, val flipX: Boolean = false, val flipY: Boolean = false)
 
     private fun prepare(clip: Clip, t: Long, w: Int, h: Int): Draw? {
         val local = t - clip.startUs
@@ -183,15 +183,15 @@ class GraphicsLayerProgram(private val scene: GraphicsScene, private val outW: I
             else -> null
         } ?: return null
         val scale = if (clip.kind == ClipKind.TEXT || clip.kind == ClipKind.STICKER || clip.kind == ClipKind.IMAGE) st.scale else 1f
-        return Draw(tex, st.x * w, st.y * h, scale, st.rotation, st.opacity, clip.visual.blend)
+        return Draw(tex, st.x * w, st.y * h, scale, st.rotation, st.opacity, clip.visual.blend, clip.visual.transform.flipH, clip.visual.transform.flipV)
     }
 
     private fun watermark(wm: WatermarkSettings, w: Int, h: Int): Draw? {
-        val tex = (if (wm.imageMediaId != null) texture("wm|img|${wm.imageMediaId}|$w") {
+        val tex = (if (wm.imageMediaId != null) texture("wm|img|${wm.imageMediaId}|$w|${wm.size}") {
             StickerRenderer.render(StickerContent("media:${wm.imageMediaId}", wm.imageMediaId, size = wm.size), w, 0, 1f, scene.imageLoader)
-        } else texture("wm|txt|${wm.text}|$w|$h") {
+        } else texture("wm|txt|${wm.text}|$w|$h|${wm.size}") {
             val text = wm.text ?: "ZairCut"
-            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = h * 0.028f; color = 0xFFFFFFFF.toInt(); setShadowLayer(4f, 1f, 1f, 0x99000000.toInt()) }
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = h * 0.028f * (wm.size / 0.12f); color = 0xFFFFFFFF.toInt(); setShadowLayer(4f, 1f, 1f, 0x99000000.toInt()) }
             val tw = p.measureText(text).toInt() + 12; val th = (p.textSize * 1.5f).toInt()
             val b = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
             Canvas(b).drawText(text, 6f, p.textSize * 1.1f, p)
@@ -205,7 +205,9 @@ class GraphicsLayerProgram(private val scene: GraphicsScene, private val outW: I
 
     private fun drawItem(prog: Int, d: Draw, w: Int, h: Int, bgTex: Int) {
         GLES20.glUseProgram(prog)
-        val q = Mat3.translate(d.cx, d.cy) * Mat3.rotate(d.rotation) * Mat3.scale(d.tex.naturalW * d.scale, d.tex.naturalH * d.scale) * Mat3.translate(-0.5f, -0.5f)
+        // volteo horizontal o vertical: escala negativa sobre el centro del elemento
+        val sx = if (d.flipX) -1f else 1f; val sy = if (d.flipY) -1f else 1f
+        val q = Mat3.translate(d.cx, d.cy) * Mat3.rotate(d.rotation) * Mat3.scale(d.tex.naturalW * d.scale * sx, d.tex.naturalH * d.scale * sy) * Mat3.translate(-0.5f, -0.5f)
         GLES20.glUniformMatrix3fv(GLES20.glGetUniformLocation(prog, "uQuad"), 1, false, GlKit.toColumnMajor(q.m), 0)
         GLES20.glUniform2f(GLES20.glGetUniformLocation(prog, "uOutSize"), w.toFloat(), h.toFloat())
         GLES20.glUniform1f(GLES20.glGetUniformLocation(prog, "uOpacity"), d.opacity)
