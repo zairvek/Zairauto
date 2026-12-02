@@ -68,6 +68,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var loadedId: String? = null
 
     val position: StateFlow<Long> get() = preview.positionUs
+    /** Posición mientras se arrastra la línea de tiempo (la vista previa muestra un fotograma rápido). */
+    val scrub = MutableStateFlow<Long?>(null)
     val current: Project get() = _project.value ?: error("Proyecto no cargado")
     val selectedClip: Pair<Track, Clip>? get() = selection.value?.let { _project.value?.findClip(it) }
 
@@ -102,7 +104,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         missing.value = withContext(Dispatchers.IO) { p.media.filter { !resolver.isAvailable(it) } }
     }
 
-    fun refreshPreview() { _project.value?.let { preview.update(it, resolver, if (it.ducking.enabled) vad else null) } }
+    fun refreshPreview(debounceMs: Long = 120) { _project.value?.let { preview.update(it, resolver, if (it.ducking.enabled) vad else null, debounceMs) } }
 
     // --------------------------------------------------------------- edición
 
@@ -125,7 +127,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun live(f: (Project) -> Project) {
         val p = _project.value ?: return
         if (liveBase == null) liveBase = p
-        runCatching { set(f(p)) }.onFailure { message.value = it.message }
+        runCatching { set(f(p), live = true) }.onFailure { message.value = it.message }
     }
 
     fun commit(label: String) {
@@ -137,12 +139,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun updateClip(label: String, clipId: String, f: (Clip) -> Clip) = edit(label) { TimelineOps.updateClip(it, clipId, f) }
     fun liveClip(clipId: String, f: (Clip) -> Clip) = live { TimelineOps.updateClip(it, clipId, f) }
 
-    private fun set(p: Project) {
+    private fun set(p: Project, live: Boolean = false) {
         _project.value = p.copy(modifiedAtMs = System.currentTimeMillis())
         dirty.value = true
         updateFlags()
         if (selection.value != null && p.findClip(selection.value!!) == null) selection.value = null
-        refreshPreview()
+        // los cambios en vivo (deslizadores, gestos) esperan a que el dedo se detenga antes de preparar
+        refreshPreview(if (live) 350 else 120)
     }
 
     private fun updateFlags() { canUndo.value = history.canUndo; canRedo.value = history.canRedo }
@@ -186,7 +189,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val assets = ArrayList<MediaAsset>()
         val errors = ArrayList<String>()
         uris.forEachIndexed { i, u ->
-            runCatching { container.importer.import(u) }.onSuccess { a -> assets += if (copy) runCatching { container.importer.copyIntoProject(a, files) }.getOrDefault(a) else a }.onFailure { errors += it.message ?: "?" }
+            runCatching { container.importer.import(u) }.onFailure { com.zairvek.zaircut.data.DiagLog.error("IMPORTAR", "No se pudo importar $u", it) }.onSuccess { a -> assets += if (copy) runCatching { container.importer.copyIntoProject(a, files) }.getOrDefault(a) else a }.onFailure { errors += it.message ?: "?" }
             prog((i + 1f) / uris.size, "")
         }
         withContext(Dispatchers.Main) {
@@ -256,6 +259,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: InterruptedException) {
                 message.value = Tr.t("Cancelado", "Cancelled")
             } catch (e: Throwable) {
+                com.zairvek.zaircut.data.DiagLog.error("TAREA", title, e)
                 message.value = "$title: " + (e.message ?: e.javaClass.simpleName)
             } finally {
                 busy.value = null
@@ -266,7 +270,20 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun cancelTask() { job?.cancel() }
     fun isCancelled(): Boolean = job?.isActive == false
 
-    fun seek(us: Long, scrubbing: Boolean = false) = preview.seekTo(us, scrubbing)
+    /**
+     * Arrastrar (scrubbing = true) solo mueve el cursor y muestra un fotograma rápido; al soltar se
+     * prepara el reproductor en esa posición una sola vez.
+     */
+    fun seek(us: Long, scrubbing: Boolean = false) {
+        if (scrubbing) {
+            if (preview.playing.value) preview.pause()
+            scrub.value = us
+            preview.showPosition(us)
+        } else {
+            scrub.value = null
+            preview.seekTo(us)
+        }
+    }
 
     fun closeEditor() {
         val p = _project.value

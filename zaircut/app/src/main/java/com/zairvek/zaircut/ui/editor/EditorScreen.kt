@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Fullscreen
@@ -134,6 +136,14 @@ fun EditorScreen(projectId: String, preferAutosave: Boolean) {
     var showSearch by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
     var askExit by remember { mutableStateOf(false) }
+    // «Añadir» abre directamente la galería del sistema (selección múltiple)
+    val addPicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(50)) { uris ->
+        if (uris.isNotEmpty()) vm.importInto(uris, "main", copy = settings.copyImports)
+    }
+    val tool: (String) -> Unit = { id ->
+        if (id == "add_main") addPicker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+        else onTool(vm, id)
+    }
 
     BackHandler {
         when {
@@ -156,30 +166,37 @@ fun EditorScreen(projectId: String, preferAutosave: Boolean) {
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             val landscape = maxWidth > maxHeight * 1.15f
             val top: @Composable () -> Unit = {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { vm.save(silent = true); nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, t("Volver", "Back")) }
-                    Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { vm.save(silent = true); nav.back() }) { Icon(Icons.Filled.Close, t("Cerrar (se guarda solo)", "Close (saved automatically)")) }
+                    Column(Modifier.weight(1f)) {
+                        Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (dirty) t("Guardando…", "Saving…") else t("Guardado", "Saved"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     IconButton(onClick = { showSearch = true }) { Icon(Icons.Filled.Search, t("Buscar herramienta", "Search tool")) }
-                    IconButton(onClick = vm::undo, enabled = canUndo) { Icon(Icons.AutoMirrored.Filled.Undo, t("Deshacer", "Undo")) }
-                    IconButton(onClick = vm::redo, enabled = canRedo) { Icon(Icons.AutoMirrored.Filled.Redo, t("Rehacer", "Redo")) }
-                    IconButton(onClick = { vm.save() }) { Icon(Icons.Filled.Save, t("Guardar", "Save"), tint = if (dirty) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
-                    Button(onClick = { vm.preview.pause(); showExport = true }, shape = RoundedCornerShape(12.dp)) { Icon(Icons.Filled.FileUpload, null); Spacer(Modifier.width(4.dp)); Text(t("Exportar", "Export")) }
+                    Button(onClick = { vm.save(silent = true); vm.preview.pause(); showExport = true }, shape = RoundedCornerShape(50),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp)) { Text(t("Exportar", "Export"), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
                 }
             }
             val previewArea: @Composable (Modifier) -> Unit = { m ->
                 Box(m.fillMaxWidth().background(Color.Black), contentAlignment = Alignment.Center) {
                     PreviewSurface(vm, p, selection, position, kfMode)
+                    ScrubFrame(vm, p)
                     if (previewBusy) CircularProgressIndicator(Modifier.align(Alignment.TopEnd).padding(8.dp).size(20.dp), strokeWidth = 2.dp)
                     previewError?.let { Text(it, Modifier.align(Alignment.BottomCenter).background(Color(0xCC000000)).padding(8.dp), color = Color.White, style = MaterialTheme.typography.bodySmall) }
-                    if (p.tracks.all { it.clips.isEmpty() }) Text(t("Añade fotos o videos con \"Añadir medios\"", "Add photos or videos with \"Add media\""), color = Color.White)
+                    if (p.tracks.all { it.clips.isEmpty() }) Button(onClick = { tool("add_main") }, shape = RoundedCornerShape(50)) {
+                        Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text(t("Añadir videos y fotos", "Add videos and photos"))
+                    }
                 }
             }
             val transport: @Composable () -> Unit = {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${TimeFormat.short(position)} / ${TimeFormat.short(p.durationUs)}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { vm.seek(max(0, position - 1_000_000L / p.canvas.fps)) }) { Icon(Icons.Filled.SkipPrevious, t("Fotograma anterior", "Previous frame")) }
-                    IconButton(onClick = { vm.preview.toggle() }, modifier = Modifier.size(56.dp)) { Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) t("Pausa", "Pause") else t("Reproducir", "Play"), Modifier.size(40.dp)) }
-                    IconButton(onClick = { vm.seek(min(p.durationUs, position + 1_000_000L / p.canvas.fps)) }) { Icon(Icons.Filled.SkipNext, t("Fotograma siguiente", "Next frame")) }
+                Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        Text(TimeFormat.short(position), style = MaterialTheme.typography.labelLarge)
+                        Text(" / ${TimeFormat.short(p.durationUs)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = vm::undo, enabled = canUndo) { Icon(Icons.AutoMirrored.Filled.Undo, t("Deshacer", "Undo")) }
+                    IconButton(onClick = { vm.preview.toggle() }, modifier = Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.onSurface)) { Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) t("Pausa", "Pause") else t("Reproducir", "Play"), tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(28.dp)) }
+                    IconButton(onClick = vm::redo, enabled = canRedo) { Icon(Icons.AutoMirrored.Filled.Redo, t("Rehacer", "Redo")) }
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
                         val sel = vm.selectedClip
                         if (sel != null && sel.second.kind != ClipKind.EFFECT) {
@@ -205,13 +222,18 @@ fun EditorScreen(projectId: String, preferAutosave: Boolean) {
                             trimStart = { id, s -> vm.edit(Tr.t("Recortar", "Trim")) { TimelineOps.trimStart(it, id, s) } },
                             trimEnd = { id, e -> vm.edit(Tr.t("Recortar", "Trim")) { TimelineOps.trimEnd(it, id, e) } },
                             transitionTap = { id -> vm.selection.value = id; vm.panel.value = "transition" },
+                            addMedia = { vm.selection.value = null; tool("add_main") },
                             toggleTrack = { id, what -> vm.edit(Tr.t("Pista", "Track")) { pr -> val tr = pr.track(id)!!; if (what == "hide") TimelineOps.setTrackFlags(pr, id, hidden = !tr.hidden) else TimelineOps.setTrackFlags(pr, id, muted = !tr.muted) } },
                         ), Modifier.weight(1f))
                         val sel = vm.selectedClip
-                        val tools = EditorTools.forKind(sel?.second?.kind, sel?.first?.type == TrackType.MAIN)
-                        ToolRow {
-                            if (sel != null) ToolButton(Icons.Filled.Close, t("Cerrar", "Close"), { vm.selection.value = null })
-                            tools.forEach { tool -> ToolButton(tool.icon, if (LocalLang.current == "en") tool.en else tool.es, { onTool(vm, tool.id) }) }
+                        EditorToolbar(sel?.second?.kind, sel?.first?.type == TrackType.MAIN, onTool = tool,
+                            onEdit = {
+                                // «Editar»: selecciona el clip principal bajo el cursor (o el primero)
+                                val main = p.mainTrack.clips
+                                val c = main.firstOrNull { position >= it.startUs && position < it.endUs } ?: main.lastOrNull { position >= it.startUs } ?: main.firstOrNull()
+                                if (c != null) vm.selection.value = c.id else tool("add_main")
+                            },
+                            onDeselect = { vm.selection.value = null })
                         }
                     }
                 }
@@ -252,7 +274,7 @@ fun EditorScreen(projectId: String, preferAutosave: Boolean) {
     }
 
     if (missing.isNotEmpty()) MissingMediaDialog(vm, missing)
-    if (showSearch) ToolSearchDialog(onPick = { id -> showSearch = false; onTool(vm, id) }, onDismiss = { showSearch = false })
+    if (showSearch) ToolSearchDialog(onPick = { id -> showSearch = false; tool(id) }, onDismiss = { showSearch = false })
     if (showExport && p != null) ExportDialog(p, vm, onDismiss = { showExport = false })
 }
 
@@ -480,3 +502,37 @@ private fun ToolSearchDialog(onPick: (String) -> Unit, onDismiss: () -> Unit) {
     }, confirmButton = { TextButton(onClick = onDismiss) { Text(t("Cerrar", "Close")) } })
 }
 
+
+
+/**
+ * Fotograma rápido mientras se arrastra la línea de tiempo: el de la pista principal en esa posición,
+ * leído de la caché de miniaturas. Al soltar desaparece y la vista previa completa toma el relevo.
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+private fun ScrubFrame(vm: EditorViewModel, p: Project) {
+    val scrub by vm.scrub.collectAsState()
+    val us = scrub ?: return
+    var img by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(us / 50_000) {
+        val c = p.mainTrack.clips.firstOrNull { us >= it.startUs && us < it.endUs } ?: p.mainTrack.clips.lastOrNull { us >= it.startUs } ?: return@LaunchedEffect
+        val a = p.asset(c.source?.mediaId) ?: return@LaunchedEffect
+        val bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                if (a.kind == com.zairvek.zaircut.core.model.MediaKind.IMAGE) vm.resolver.bitmap(a, 720)
+                else {
+                    val local = (us - c.startUs).coerceIn(0, c.durationUs)
+                    val src = c.freezeAtUs ?: ((c.source?.inUs ?: 0) + com.zairvek.zaircut.core.speed.SpeedMath.outputToSourceUs(local, c.source?.lengthUs ?: 0, c.speed))
+                    vm.container.thumbnails.frame(a, vm.resolver.uriFor(a), src, 480)
+                }
+            }.getOrNull()
+        }
+        if (bmp != null) img = bmp.asImageBitmap()
+    }
+    val aspect = p.canvas.aspect
+    img?.let {
+        Box(Modifier.aspectRatio(aspect, matchHeightConstraintsFirst = aspect < 1f).background(Color.Black), contentAlignment = Alignment.Center) {
+            androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+        }
+    }
+}

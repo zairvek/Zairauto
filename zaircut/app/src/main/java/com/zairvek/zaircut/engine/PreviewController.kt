@@ -47,7 +47,10 @@ class PreviewController(private val context: Context, private val scope: Corouti
         val p = CompositionPlayer.Builder(context).setVideoGraphFactory(androidx.media3.effect.MultipleInputVideoGraph.Factory()).build()
         p.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { _playing.value = isPlaying; if (isPlaying) startTicker() }
-            override fun onPlayerError(error: PlaybackException) { _error.value = "Error de vista previa: ${error.errorCodeName} ${error.message ?: ""}" }
+            override fun onPlayerError(error: PlaybackException) {
+                _error.value = "Error de vista previa: ${error.errorCodeName} ${error.message ?: ""}"
+                com.zairvek.zaircut.data.DiagLog.error("VISTA_PREVIA", "Error del reproductor: ${error.errorCodeName}", error)
+            }
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) {
                     if (loop) { restartAt(0, play = true) } else _playing.value = false
@@ -91,6 +94,7 @@ class PreviewController(private val context: Context, private val scope: Corouti
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 _error.value = "No se pudo preparar la vista previa: ${e.message}"
+                com.zairvek.zaircut.data.DiagLog.error("VISTA_PREVIA", "No se pudo preparar la composición", e)
             } finally {
                 if (gen == generation) _busy.value = false
             }
@@ -128,6 +132,9 @@ class PreviewController(private val context: Context, private val scope: Corouti
     }
     fun pause() { player?.pause() }
     fun toggle() { if (_playing.value) pause() else play() }
+
+    /** Mueve el indicador de posición sin tocar el reproductor (mientras se arrastra la línea de tiempo). */
+    fun showPosition(us: Long) { _position.value = us.coerceIn(0, maxOf(0, durationUs)) }
 
     fun seekTo(us: Long, scrubbing: Boolean = false) {
         val t = us.coerceIn(0, maxOf(0, durationUs))

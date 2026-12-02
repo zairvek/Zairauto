@@ -81,6 +81,7 @@ class ExportService : Service() {
                     }
                 }
             } catch (e: Throwable) {
+                com.zairvek.zaircut.data.DiagLog.error("EXPORTAR", "Error inesperado en el servicio de exportación", e)
                 ExportState.Failed("Error inesperado en la exportación. El proyecto no se ha modificado.", e.toString())
             }
             ExportManager.set(final)

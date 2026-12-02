@@ -1,5 +1,9 @@
 package com.zairvek.zaircut.ui.home
 
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.filled.Tune
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -123,7 +127,7 @@ fun HomeScreen(initialTab: Int) {
     LaunchedEffect(incoming) {
         val uris = incoming ?: return@LaunchedEffect
         nav.incoming.value = null
-        val id = createProjectWithMedia(container, uris, Tr.t("Proyecto compartido", "Shared project"), "9:16") { snack.showSnackbar(it) }
+        val id = createProjectWithMedia(container, uris, Tr.t("Proyecto compartido", "Shared project"), null) { snack.showSnackbar(it) }
         if (id != null) nav.go(Route.Editor(id))
     }
     LaunchedEffect(incomingPkg) {
@@ -140,17 +144,20 @@ fun HomeScreen(initialTab: Int) {
                 val items = listOf(
                     Triple(Icons.Filled.Home, t("Inicio", "Home"), 0),
                     Triple(Icons.Filled.ViewQuilt, t("Plantillas", "Templates"), 1),
-                    Triple(Icons.AutoMirrored.Filled.LibraryBooks, t("Recursos", "Library"), 2),
                     Triple(Icons.Filled.AutoAwesome, t("IA", "AI"), 3),
-                    Triple(Icons.Filled.Settings, t("Ajustes", "Settings"), 4),
+                    Triple(Icons.AutoMirrored.Filled.LibraryBooks, t("Recursos", "Library"), 2),
                 )
-                items.forEach { (icon, label, i) -> NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(icon, null) }, label = { Text(label) }) }
+                items.forEach { (icon, label, i) ->
+                    NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(icon, null) }, label = { Text(label) },
+                        colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), selectedIconColor = MaterialTheme.colorScheme.primary, selectedTextColor = MaterialTheme.colorScheme.primary))
+                }
             }
         },
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
+            androidx.activity.compose.BackHandler(enabled = tab != 0) { tab = 0 }
             when (tab) {
-                0 -> ProjectsTab(snack)
+                0 -> ProjectsTab(snack, onSettings = { tab = 4 }, onTemplates = { tab = 1 })
                 1 -> TemplatesTab()
                 2 -> LibraryTab()
                 3 -> AiHubTab()
@@ -160,22 +167,38 @@ fun HomeScreen(initialTab: Int) {
     }
 }
 
-suspend fun createProjectWithMedia(container: com.zairvek.zaircut.AppContainer, uris: List<Uri>, name: String, aspect: String, onError: suspend (String) -> Unit): String? {
-    val (aw, ah) = parseAspect(aspect)
-    val p0 = container.projects.create(name, CanvasSettings(aw, ah))
+/**
+ * Crea un proyecto con los medios elegidos. Si [aspect] es null, el formato sale del primer video o
+ * foto (vertical → 9:16, horizontal → 16:9, cuadrado → 1:1). [progress] recibe (hechos, total).
+ */
+suspend fun createProjectWithMedia(container: com.zairvek.zaircut.AppContainer, uris: List<Uri>, name: String, aspect: String?, progress: (Int, Int) -> Unit = { _, _ -> }, onError: suspend (String) -> Unit): String? {
     val errors = ArrayList<String>()
     val assets = withContext(Dispatchers.IO) {
-        uris.mapNotNull { u -> runCatching { container.importer.import(u) }.onFailure { errors += (it.message ?: "?") }.getOrNull() }
+        uris.mapIndexedNotNull { i, u ->
+            progress(i, uris.size)
+            runCatching { container.importer.import(u) }
+                .onFailure { errors += (it.message ?: "?"); com.zairvek.zaircut.data.DiagLog.error("IMPORTAR", "No se pudo importar $u", it) }
+                .getOrNull()
+        }.also { progress(uris.size, uris.size) }
     }
-    var p = p0
-    if (assets.isNotEmpty()) {
+    if (assets.isEmpty()) { onError(Tr.t("No se pudo importar ningún archivo: ", "No file could be imported: ") + errors.take(2).joinToString("; ")); return null }
+    val visual = assets.firstOrNull { it.kind != MediaKind.AUDIO }
+    val chosen = aspect ?: when {
+        visual == null -> "9:16"
+        visual.displayWidth > visual.displayHeight * 1.05f -> "16:9"
+        visual.displayHeight > visual.displayWidth * 1.05f -> "9:16"
+        else -> "1:1"
+    }
+    val (aw, ah) = parseAspect(chosen)
+    val id = withContext(Dispatchers.IO) {
+        var p = container.projects.create(name, CanvasSettings(aw, ah))
         p = TimelineOps.insertIntoMain(p, assets.filter { it.kind != MediaKind.AUDIO }).first
         for (a in assets.filter { it.kind == MediaKind.AUDIO }) p = TimelineOps.addAudio(p, a, 0).first
-        // ajustar el formato al primer video si el usuario no eligió uno distinto
         container.projects.save(p)
+        p.id
     }
     if (errors.isNotEmpty()) onError(Tr.t("Algunos archivos no se pudieron importar: ", "Some files could not be imported: ") + errors.take(3).joinToString("; "))
-    return p.id
+    return id
 }
 
 suspend fun importPackage(context: android.content.Context, container: com.zairvek.zaircut.AppContainer, uri: Uri): String = withContext(Dispatchers.IO) {
@@ -190,7 +213,7 @@ suspend fun importPackage(context: android.content.Context, container: com.zairv
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ProjectsTab(snack: SnackbarHostState) {
+private fun ProjectsTab(snack: SnackbarHostState, onSettings: () -> Unit, onTemplates: () -> Unit) {
     val container = LocalContainer.current
     val nav = LocalNav.current
     val settings = LocalSettings.current
@@ -208,18 +231,20 @@ private fun ProjectsTab(snack: SnackbarHostState) {
 
     LaunchedEffect(sort) { container.projects.refresh(sort) }
 
-    val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(50)) { uris ->
-        if (uris.isNotEmpty()) scope.launch {
-            val id = createProjectWithMedia(container, uris, pendingName, aspect) { snack.showSnackbar(it) }
-            if (id != null) nav.go(Route.Editor(id))
-        }
+    // importación en curso: (hechos, total)
+    var importing by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var autoAspect by remember { mutableStateOf(true) }
+    fun create(uris: List<Uri>) = scope.launch {
+        importing = 0 to uris.size
+        val name = pendingName.ifBlank { Tr.t("Proyecto ", "Project ") + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date()) }
+        val id = createProjectWithMedia(container, uris, name, if (autoAspect) null else aspect, progress = { d, n -> importing = d to n }) { snack.showSnackbar(it) }
+        importing = null
+        if (id != null) { container.projects.refresh(sort); nav.go(Route.Editor(id)) }
     }
-    val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) scope.launch {
-            val id = createProjectWithMedia(container, uris, pendingName, aspect) { snack.showSnackbar(it) }
-            if (id != null) nav.go(Route.Editor(id))
-        }
-    }
+    val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(50)) { uris -> if (uris.isNotEmpty()) create(uris) }
+    val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) create(uris) }
+    /** Crear: abre directamente la galería; el formato se elige solo a partir del primer video o foto. */
+    fun quickCreate() { pendingName = ""; autoAspect = true; pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
     val pickPackage = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             runCatching { importPackage(context, container, uri) }.onSuccess { container.projects.refresh(sort); nav.go(Route.Editor(it)) }
@@ -238,42 +263,73 @@ private fun ProjectsTab(snack: SnackbarHostState) {
     val drafts = list.filter { it.isDraft }
     val recents = list.filter { !it.isDraft }
 
-    LazyVerticalGrid(GridCells.Adaptive(300.dp), Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Box(Modifier.fillMaxSize()) {
+    LazyVerticalGrid(GridCells.Adaptive(160.dp), Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
-                Text("ZairCut", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.height(10.dp))
-                Button(onClick = { newName = Tr.t("Proyecto ", "Project ") + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date()); showNew = true }, modifier = Modifier.fillMaxWidth().height(64.dp), shape = RoundedCornerShape(16.dp)) {
-                    Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text(t("Nuevo proyecto", "New project"), style = MaterialTheme.typography.titleMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("ZairCut", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                        brush = androidx.compose.ui.graphics.Brush.linearGradient(listOf(com.zairvek.zaircut.ui.theme.Accent, com.zairvek.zaircut.ui.theme.Accent2))), modifier = Modifier.weight(1f))
+                    IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, t("Ajustes", "Settings")) }
                 }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { nav.go(Route.Camera(null)) }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.CameraAlt, null); Spacer(Modifier.width(6.dp)); Text(t("Cámara", "Camera")) }
-                    OutlinedButton(onClick = { nav.go(Route.AutoCut) }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.AutoAwesome, null); Spacer(Modifier.width(6.dp)); Text(t("Auto Cut", "Auto Cut")) }
-                    OutlinedButton(onClick = { pickPackage.launch(arrayOf("application/zip", "application/octet-stream")) }, modifier = Modifier.weight(1f)) { Icon(Icons.Filled.Restore, null); Spacer(Modifier.width(6.dp)); Text(t("Abrir paquete", "Open package"), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(t("Proyectos recientes", "Recent projects"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    var sortMenu by remember { mutableStateOf(false) }
-                    Box {
-                        TextButton(onClick = { sortMenu = true }) { Icon(Icons.Filled.Sort, null); Spacer(Modifier.width(4.dp)); Text(when (sort) { ProjectSort.MODIFIED -> t("Modificados", "Modified"); ProjectSort.NAME -> t("Nombre", "Name"); ProjectSort.CREATED -> t("Creados", "Created"); ProjectSort.DURATION -> t("Duración", "Duration") }) }
-                        DropdownMenu(sortMenu, { sortMenu = false }) {
-                            ProjectSort.entries.forEach { s -> DropdownMenuItem(text = { Text(when (s) { ProjectSort.MODIFIED -> t("Última modificación", "Last modified"); ProjectSort.NAME -> t("Nombre", "Name"); ProjectSort.CREATED -> t("Fecha de creación", "Created"); ProjectSort.DURATION -> t("Duración", "Duration") }) }, onClick = { sort = s; sortMenu = false }) }
+                Spacer(Modifier.height(12.dp))
+                // tarjeta principal: crear proyecto desde la galería
+                Box(Modifier.fillMaxWidth().height(128.dp).clip(RoundedCornerShape(24.dp))
+                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(com.zairvek.zaircut.ui.theme.Accent, com.zairvek.zaircut.ui.theme.AccentDeep)))
+                    .clickable { quickCreate() }.padding(20.dp)) {
+                    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(56.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Add, null, tint = com.zairvek.zaircut.ui.theme.AccentDeep, modifier = Modifier.size(34.dp))
+                        }
+                        Spacer(Modifier.width(16.dp))
+                        Column {
+                            Text(t("Nuevo proyecto", "New project"), style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                            Text(t("Elige videos y fotos de tu galería", "Pick videos and photos from your gallery"), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f))
                         }
                     }
                 }
-                if (list.isEmpty()) Hint(t("Aún no hay proyectos. Crea uno nuevo, usa una plantilla o graba con la cámara.", "No projects yet. Create one, use a template or record with the camera."))
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuickAction(Icons.Filled.CameraAlt, t("Cámara", "Camera"), Modifier.weight(1f)) { nav.go(Route.Camera(null)) }
+                    QuickAction(Icons.Filled.AutoAwesome, "Auto Cut", Modifier.weight(1f)) { nav.go(Route.AutoCut) }
+                    QuickAction(Icons.Filled.ViewQuilt, t("Plantillas", "Templates"), Modifier.weight(1f)) { onTemplates() }
+                    QuickAction(Icons.Filled.Tune, t("Más opciones", "More options"), Modifier.weight(1f)) {
+                        newName = Tr.t("Proyecto ", "Project ") + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date()); showNew = true
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(t("Tus proyectos", "Your projects"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    var sortMenu by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { sortMenu = true }) { Icon(Icons.Filled.Sort, t("Ordenar", "Sort")) }
+                        DropdownMenu(sortMenu, { sortMenu = false }) {
+                            ProjectSort.entries.forEach { srt -> DropdownMenuItem(text = { Text(when (srt) { ProjectSort.MODIFIED -> t("Última modificación", "Last modified"); ProjectSort.NAME -> t("Nombre", "Name"); ProjectSort.CREATED -> t("Fecha de creación", "Created"); else -> t("Duración", "Duration") }) }, onClick = { sort = srt; sortMenu = false }) }
+                            DropdownMenuItem(text = { Text(t("Abrir paquete .zcpkg", "Open .zcpkg package")) }, leadingIcon = { Icon(Icons.Filled.Restore, null) }, onClick = { sortMenu = false; pickPackage.launch(arrayOf("application/zip", "application/octet-stream")) })
+                        }
+                    }
+                }
+                if (list.isEmpty()) Text(t("Aquí aparecerán tus proyectos. Toca «Nuevo proyecto» para empezar.", "Your projects will appear here. Tap “New project” to start."),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 24.dp))
             }
         }
-        items(recents, key = { it.id }) { s ->
+        items(recents + drafts, key = { it.id }) { s ->
             ProjectCard(s, onOpen = { if (s.hasRecovery && container.projects.hasNewerAutosave(s.id)) recovering = s else nav.go(Route.Editor(s.id)) },
                 onRename = { renaming = s }, onDuplicate = { scope.launch { withContext(Dispatchers.IO) { container.projects.duplicate(s.id, s.name + Tr.t(" (copia)", " (copy)")) }; container.projects.refresh(sort) } },
                 onDelete = { deleting = s }, onPackage = { exportingPkg = s; savePackage.launch(ProjectPackage.safeName(s.name) + "." + ProjectPackage.EXTENSION) })
         }
-        if (drafts.isNotEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) { Text(t("Borradores (sin contenido)", "Drafts (empty)"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
-            items(drafts, key = { it.id }) { s -> ProjectCard(s, { nav.go(Route.Editor(s.id)) }, { renaming = s }, {}, { deleting = s }, {}) }
+    }
+    importing?.let { (d, n) ->
+        Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable(enabled = true) {}, contentAlignment = Alignment.Center) {
+            Card(shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(24.dp).width(240.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator()
+                    Spacer(Modifier.height(14.dp))
+                    Text(t("Preparando tu proyecto", "Preparing your project"), style = MaterialTheme.typography.titleMedium)
+                    Text(t("Leyendo $d de $n archivos", "Reading $d of $n files"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
+    }
     }
 
     if (showNew) AlertDialog(
@@ -290,8 +346,8 @@ private fun ProjectsTab(snack: SnackbarHostState) {
         },
         confirmButton = {
             Column(horizontalAlignment = Alignment.End) {
-                TextButton(onClick = { showNew = false; pendingName = newName; pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }) { Text(t("Elegir de la galería", "Pick from gallery")) }
-                TextButton(onClick = { showNew = false; pendingName = newName; pickFiles.launch(arrayOf("video/*", "image/*", "audio/*")) }) { Text(t("Archivos, carpetas o nube", "Files, folders or cloud")) }
+                TextButton(onClick = { showNew = false; pendingName = newName; autoAspect = false; pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }) { Text(t("Elegir de la galería", "Pick from gallery")) }
+                TextButton(onClick = { showNew = false; pendingName = newName; autoAspect = false; pickFiles.launch(arrayOf("video/*", "image/*", "audio/*")) }) { Text(t("Archivos, carpetas o nube", "Files, folders or cloud")) }
                 TextButton(onClick = {
                     showNew = false
                     scope.launch { val (w, h) = parseAspect(aspect); val p = container.projects.create(newName, CanvasSettings(w, h)); nav.go(Route.Editor(p.id)) }
@@ -321,25 +377,28 @@ private fun ProjectsTab(snack: SnackbarHostState) {
 }
 
 @Composable
+private fun QuickAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(onClick = onClick).padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+        Spacer(Modifier.height(6.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
 fun ProjectCard(s: ProjectSummary, onOpen: () -> Unit, onRename: () -> Unit, onDuplicate: () -> Unit, onDelete: () -> Unit, onPackage: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val thumb = remember(s.thumb?.lastModified()) { s.thumb?.let { runCatching { BitmapFactory.decodeFile(it.path)?.asImageBitmap() }.getOrNull() } }
-    Card(Modifier.fillMaxWidth().clickable(onClick = onOpen), shape = RoundedCornerShape(16.dp)) {
-        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-                if (thumb != null) Image(thumb, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Icon(Icons.Filled.Movie, null)
-            }
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(s.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(s.modifiedAtMs)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Pill(TimeFormat.short(s.durationUs)); Pill(s.aspect)
-                    if (s.hasRecovery) Pill(t("Recuperable", "Recoverable"), MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
-                }
-            }
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, t("Opciones", "Options")) }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onOpen)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(0.8f).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+            if (thumb != null) Image(thumb, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Icon(Icons.Filled.Movie, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(TimeFormat.short(s.durationUs), Modifier.align(Alignment.BottomStart).padding(8.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xAA000000)).padding(horizontal = 6.dp, vertical = 2.dp),
+                color = Color.White, style = MaterialTheme.typography.labelSmall)
+            if (s.hasRecovery) Text(t("Recuperable", "Recoverable"), Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.primary).padding(horizontal = 6.dp, vertical = 2.dp),
+                color = Color.White, style = MaterialTheme.typography.labelSmall)
+            Box(Modifier.align(Alignment.TopEnd)) {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, t("Opciones", "Options"), tint = Color.White, modifier = Modifier.clip(androidx.compose.foundation.shape.CircleShape).background(Color(0x66000000)).padding(4.dp)) }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(text = { Text(t("Renombrar", "Rename")) }, leadingIcon = { Icon(Icons.Filled.DriveFileRenameOutline, null) }, onClick = { menu = false; onRename() })
                     DropdownMenuItem(text = { Text(t("Duplicar", "Duplicate")) }, leadingIcon = { Icon(Icons.Filled.ContentCopy, null) }, onClick = { menu = false; onDuplicate() })
@@ -348,5 +407,8 @@ fun ProjectCard(s: ProjectSummary, onOpen: () -> Unit, onRename: () -> Unit, onD
                 }
             }
         }
+        Text(s.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp))
+        Text("${s.aspect} · " + DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(s.modifiedAtMs)), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
     }
 }

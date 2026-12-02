@@ -124,7 +124,7 @@ class Exporter(private val context: Context) {
                 onState(ExportState.Running(prog, ExportMath.etaMs(System.currentTimeMillis() - start, prog), "Exportando ${(prog * 100).toInt()} %"))
             }
         } catch (e: ExportException) {
-            android.util.Log.w(TAG, "falló tras ${System.currentTimeMillis() - start} ms: ${e.errorCodeName}", e)
+            com.zairvek.zaircut.data.DiagLog.error("EXPORTAR", "Falló tras ${System.currentTimeMillis() - start} ms: ${e.errorCodeName} (${req.kind} ${w}x$h@$fps ${codec})", e)
             out.delete()
             return if (cancelled) ExportState.Cancelled.also(onState) else ExportState.Failed(
                 "La exportación falló (${e.errorCodeName}). El proyecto no se ha modificado.",

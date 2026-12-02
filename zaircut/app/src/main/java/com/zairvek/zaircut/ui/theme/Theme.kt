@@ -11,19 +11,23 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zairvek.zaircut.data.ThemeMode
 
 val Accent = Color(0xFFFF3D6E)
 val Accent2 = Color(0xFF00E5FF)
+/** Segundo color de los degradados de marca (rosa → violeta). */
+val AccentDeep = Color(0xFF7C3AED)
 
 private val Dark = darkColorScheme(
     primary = Accent, onPrimary = Color.White, secondary = Accent2, onSecondary = Color.Black,
-    background = Color(0xFF0E0F13), onBackground = Color(0xFFEDEEF2),
-    surface = Color(0xFF16181E), onSurface = Color(0xFFEDEEF2),
-    surfaceVariant = Color(0xFF23262F), onSurfaceVariant = Color(0xFFB9BCC8),
-    surfaceContainer = Color(0xFF1B1D24), surfaceContainerHigh = Color(0xFF22252D),
-    outline = Color(0xFF4A4E5A), error = Color(0xFFFF6B6B),
+    background = Color(0xFF09090C), onBackground = Color(0xFFF2F2F5),
+    surface = Color(0xFF111116), onSurface = Color(0xFFF2F2F5),
+    surfaceVariant = Color(0xFF1E1E26), onSurfaceVariant = Color(0xFFA4A6B3),
+    surfaceContainerLowest = Color(0xFF060608), surfaceContainerLow = Color(0xFF0F0F14),
+    surfaceContainer = Color(0xFF15151C), surfaceContainerHigh = Color(0xFF1C1C25), surfaceContainerHighest = Color(0xFF24242F),
+    outline = Color(0xFF3A3B47), outlineVariant = Color(0xFF26262F), error = Color(0xFFFF6B6B),
 )
 private val Light = lightColorScheme(
     primary = Color(0xFFD81B5A), onPrimary = Color.White, secondary = Color(0xFF00838F), onSecondary = Color.White,
@@ -69,6 +73,10 @@ fun ZairCutTheme(mode: ThemeMode, largeText: Boolean, showHints: Boolean, conten
         labelSmall = TextStyle(fontSize = (12.5f * k).sp, fontWeight = FontWeight.Medium),
     )
     CompositionLocalProvider(LocalUiPrefs provides UiPrefs(largeText, showHints)) {
-        MaterialTheme(colorScheme = if (dark) Dark else Light, typography = typo, content = content)
+        val shapes = androidx.compose.material3.Shapes(
+            extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(8.dp), small = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+            medium = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), large = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+            extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
+        MaterialTheme(colorScheme = if (dark) Dark else Light, typography = typo, shapes = shapes, content = content)
     }
 }

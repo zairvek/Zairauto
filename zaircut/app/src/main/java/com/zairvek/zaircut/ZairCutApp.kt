@@ -15,6 +15,7 @@ class ZairCutApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.zairvek.zaircut.data.DiagLog.init(this)
         container = AppContainer(this)
     }
 }

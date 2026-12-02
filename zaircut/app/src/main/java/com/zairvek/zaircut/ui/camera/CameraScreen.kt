@@ -143,7 +143,7 @@ fun CameraScreen(projectId: String?) {
                 val ic = ImageCapture.Builder().setResolutionSelector(sel).build()
                 provider.bindToLifecycle(owner, selector, preview, ic); imageCapture = ic; videoCapture = null
             }
-        }.onFailure { error = Tr.t("No se pudo abrir la cámara: ", "Could not open camera: ") + it.message }
+        }.onFailure { error = Tr.t("No se pudo abrir la cámara: ", "Could not open camera: ") + it.message; com.zairvek.zaircut.data.DiagLog.error("CAMARA", "No se pudo abrir la cámara", it) }
     }
     LaunchedEffect(filter) {
         if (Build.VERSION.SDK_INT >= 31) previewView.setRenderEffect(filter.matrix?.let { RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(it)) })
@@ -191,7 +191,7 @@ fun CameraScreen(projectId: String?) {
                         val f = File(outDir, "foto_${System.currentTimeMillis()}.jpg")
                         imageCapture?.takePicture(ImageCapture.OutputFileOptions.Builder(f).build(), ContextCompat.getMainExecutor(ctx), object : ImageCapture.OnImageSavedCallback {
                             override fun onImageSaved(r: ImageCapture.OutputFileResults) { captured += f to MediaKind.IMAGE; saveToGallery(f, MediaKind.IMAGE) }
-                            override fun onError(e: ImageCaptureException) { error = e.message }
+                            override fun onError(e: ImageCaptureException) { error = e.message; com.zairvek.zaircut.data.DiagLog.error("CAMARA", "Error al tomar foto", e) }
                         })
                     } else if (recording == null) {
                         val vc = videoCapture ?: return@IconButton
@@ -200,7 +200,7 @@ fun CameraScreen(projectId: String?) {
                         if (micGranted) pending = pending.withAudioEnabled()
                         recording = pending.start(ContextCompat.getMainExecutor(ctx)) { ev ->
                             if (ev is VideoRecordEvent.Finalize) {
-                                if (ev.hasError() && ev.error != VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE) error = Tr.t("Error al grabar: ", "Recording error: ") + ev.error
+                                if (ev.hasError() && ev.error != VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE) { error = Tr.t("Error al grabar: ", "Recording error: ") + ev.error; com.zairvek.zaircut.data.DiagLog.error("CAMARA", "Error al grabar: ${ev.error}", ev.cause) }
                                 if (f.exists() && f.length() > 0) { captured += f to MediaKind.VIDEO; saveToGallery(f, MediaKind.VIDEO) }
                             }
                         }

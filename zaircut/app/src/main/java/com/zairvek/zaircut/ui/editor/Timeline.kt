@@ -1,5 +1,13 @@
 package com.zairvek.zaircut.ui.editor
 
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.exponentialDecay
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -82,6 +90,8 @@ data class TimelineCallbacks(
     val trimEnd: (clipId: String, newEndUs: Long) -> Unit,
     val transitionTap: (clipId: String) -> Unit,
     val toggleTrack: (trackId: String, what: String) -> Unit,
+    /** Botón «+» al final de la pista principal. */
+    val addMedia: () -> Unit = {},
 )
 
 /** Orden visual de las pistas: textos/stickers/efectos arriba, superposiciones, principal y audio abajo. */
@@ -119,7 +129,12 @@ fun Timeline(
     val snapPx = with(density) { 10.dp.toPx() }
     val slop = LocalViewConfiguration.current.touchSlop
 
-    val pos by rememberUpdatedState(positionUs)
+    // Posición propia de la vista: el dedo la mueve al instante y el reproductor solo se prepara al soltar.
+    var pos by remember { mutableLongStateOf(positionUs) }
+    var interacting by remember { mutableStateOf(false) }
+    LaunchedEffect(positionUs) { if (!interacting) pos = positionUs }
+    val scope = rememberCoroutineScope()
+    var flingJob by remember { mutableStateOf<Job?>(null) }
     val rowsS by rememberUpdatedState(rows)
     val rowTopsS by rememberUpdatedState(rowTops)
     val proj by rememberUpdatedState(project)
@@ -182,6 +197,10 @@ fun Timeline(
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
+                            flingJob?.cancel()
+                            interacting = true
+                            val vt = VelocityTracker()
+                            vt.addPosition(down.uptimeMillis, down.position)
                             widthPx = size.width
                             val start = down.position
                             val startPos = pos
@@ -220,17 +239,24 @@ fun Timeline(
                                     continue
                                 }
                                 val ch = pressed[0]
+                                vt.addPosition(ch.uptimeMillis, ch.position)
                                 val dx = ch.position.x - start.x
+                                val dy = ch.position.y - start.y
                                 val dist = (ch.position - start).getDistance()
                                 if (mode == "pending") {
                                     val held = System.currentTimeMillis() - downTime
-                                    if (dist > slop) mode = if (held >= longPressMs && clip != null) "move" else "scroll"
+                                    if (dist > slop) mode = when {
+                                        held >= longPressMs && clip != null -> "move"
+                                        abs(dy) > abs(dx) * 1.3f -> "vertical" // lo maneja el desplazamiento vertical de las pistas
+                                        else -> "scroll"
+                                    }
                                     else if (held >= longPressMs && clip != null && dist < slop) { mode = "move"; cbs.select(clip.id) }
                                 }
+                                if (mode == "vertical") break
                                 when (mode) {
                                     "scroll" -> {
-                                        val newPos = (startPos - (dx / pxPerSec * 1e6f).toLong()).coerceIn(0, max(0L, p0.durationUs))
-                                        cbs.seek(newPos, true)
+                                        pos = (startPos - (dx / pxPerSec * 1e6f).toLong()).coerceIn(0, max(0L, p0.durationUs))
+                                        cbs.seek(pos, true)
                                         moved = true
                                     }
                                     "trim" -> {
@@ -248,8 +274,9 @@ fun Timeline(
                                     }
                                 }
                                 lastX = ch.position.x
-                                ch.consume()
+                                if (mode != "pending") ch.consume()
                             }
+                            if (mode != "scroll") interacting = false
                             val dp = dragPreview
                             dragPreview = null
                             when {
@@ -258,17 +285,36 @@ fun Timeline(
                                     if (trimMode < 0) cbs.trimStart(sc.id, dp.startUs) else cbs.trimEnd(sc.id, dp.endUs)
                                 }
                                 mode == "move" && dp != null && clip != null -> cbs.move(clip.id, dp.trackId ?: track!!.id, dp.startUs)
-                                mode == "scroll" -> cbs.seek(pos, false)
+                                mode == "scroll" -> {
+                                    // inercia: sigue deslizando y frena; el reproductor se prepara al parar
+                                    val v = vt.calculateVelocity().x
+                                    val dur = max(0L, p0.durationUs)
+                                    if (abs(v) > 400f) {
+                                        flingJob = scope.launch {
+                                            val anim = AnimationState(initialValue = pos.toFloat(), initialVelocity = -v / pxPerSec * 1e6f)
+                                            anim.animateDecay(exponentialDecay(frictionMultiplier = 1.4f)) {
+                                                val np = value.toLong().coerceIn(0, dur)
+                                                pos = np; cbs.seek(np, true)
+                                                if (np == 0L || np == dur) cancelAnimation()
+                                            }
+                                            interacting = false
+                                            cbs.seek(pos, false)
+                                        }
+                                    } else { interacting = false; cbs.seek(pos, false) }
+                                }
                                 !moved && mode == "pending" -> {
                                     // toque: transición, selección o mover el cursor
                                     val main = rowsS.firstOrNull { it.type == TrackType.MAIN }
                                     val mainRow = rowsS.indexOf(main)
                                     val onMain = rowIdx == mainRow && main != null
                                     val boundary = if (onMain) main!!.clips.drop(1).firstOrNull { abs(xOf(it.startUs) - start.x) < handleW } else null
+                                    val plusX = xOf(p0.durationUs) + 8.dp.toPx()
+                                    val onPlus = onMain && start.x >= plusX - 6.dp.toPx() && start.x <= plusX + 50.dp.toPx()
                                     when {
+                                        onPlus -> cbs.addMedia()
                                         boundary != null -> cbs.transitionTap(boundary.id)
                                         clip != null -> cbs.select(if (sel == clip.id) null else clip.id)
-                                        start.y < rulerH -> cbs.seek(usAt(start.x).coerceIn(0, p0.durationUs), false)
+                                        start.y < rulerH -> { pos = usAt(start.x).coerceIn(0, p0.durationUs); cbs.seek(pos, false) }
                                         else -> cbs.select(null)
                                     }
                                 }
@@ -281,7 +327,7 @@ fun Timeline(
                 rows.forEachIndexed { i, t ->
                     val top = rowTops[i]
                     val h = rowH(t)
-                    drawRect(Color(0xFF1A1D24), Offset(0f, top), Size(size.width, h))
+                    drawRect(Color(0xFF15151C), Offset(0f, top), Size(size.width, h))
                     for (c in t.clips) {
                         val dp = dragPreview?.takeIf { it.clipId == c.id }
                         val s = dp?.startUs ?: c.startUs
@@ -307,6 +353,17 @@ fun Timeline(
                     val x = xOf(m.timeUs)
                     if (x < 0 || x > size.width) continue
                     drawLine(if (m.kind == MarkerKind.BEAT) TimelineColors.beat else Color(m.color.toInt()), Offset(x, rulerH - 8.dp.toPx()), Offset(x, rulerH), 2.dp.toPx())
+                }
+                // botón «+» al final de la pista principal
+                rows.indexOfFirst { it.type == TrackType.MAIN }.takeIf { it >= 0 }?.let { mi ->
+                    val x = xOf(project.durationUs) + 8.dp.toPx()
+                    val top = rowTops[mi] + 6.dp.toPx(); val h = rowH(rows[mi]) - 12.dp.toPx()
+                    if (x < size.width) {
+                        drawRoundRect(Color.White, Offset(x, top), Size(44.dp.toPx(), h), CornerRadius(10.dp.toPx()))
+                        val cx0 = x + 22.dp.toPx(); val cy0 = top + h / 2
+                        drawLine(Color(0xFF111116), Offset(cx0 - 9.dp.toPx(), cy0), Offset(cx0 + 9.dp.toPx(), cy0), 3.dp.toPx())
+                        drawLine(Color(0xFF111116), Offset(cx0, cy0 - 9.dp.toPx()), Offset(cx0, cy0 + 9.dp.toPx()), 3.dp.toPx())
+                    }
                 }
                 // cursor
                 val cx = size.width / 2f
@@ -386,7 +443,7 @@ private fun DrawScope.drawClip(m: TextMeasurer, p: Project, t: Track, c: Clip, x
         ClipKind.STICKER -> TimelineColors.sticker
         ClipKind.EFFECT -> TimelineColors.effect
     }
-    val r = CornerRadius(6.dp.toPx())
+    val r = CornerRadius(8.dp.toPx())
     val w = max(2f, x1 - x0)
     drawRoundRect(base.copy(alpha = if (dragging) 0.7f else 1f), Offset(x0, y), Size(w, h), r)
     clipRect(x0, y, x0 + w, y + h) {

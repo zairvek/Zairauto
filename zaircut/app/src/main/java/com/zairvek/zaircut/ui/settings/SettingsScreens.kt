@@ -109,8 +109,22 @@ fun SettingsTab() {
         NavRow(t("Servicios de IA", "AI services"), t("Servicio propio o claves personales (opcional)", "Own service or personal keys (optional)")) { nav.go(Route.Providers) }
         NavRow(t("Cuenta y nube", "Account & cloud"), t("Copia de seguridad en WebDAV y paquetes de proyecto", "WebDAV backup and project packages")) { nav.go(Route.Cloud) }
         NavRow(t("Acerca de, licencias y privacidad", "About, licenses & privacy"), "ZairCut ${BuildConfig.VERSION_NAME} (${BuildConfig.GIT_SHA})") { nav.go(Route.About) }
+        DiagnosticsRow()
         Hint(t("ZairCut funciona sin cuenta, sin anuncios y sin marca de agua obligatoria. La edición y la exportación no necesitan internet.", "ZairCut works without an account, ads or mandatory watermark. Editing and export don't need internet."))
     }
+}
+
+/** Compartir o borrar el registro local de errores (para enviar un informe al desarrollador). */
+@Composable
+private fun DiagnosticsRow() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var size by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(com.zairvek.zaircut.data.DiagLog.read().length) }
+    NavRow(t("Informe de errores", "Error report"), t("Comparte el registro si algo falla (${size / 1024} KB, sin claves ni proyectos)", "Share the log if something fails (${size / 1024} KB, no keys or projects)")) {
+        val text = "ZairCut ${BuildConfig.VERSION_NAME} (${BuildConfig.GIT_SHA})\n" + com.zairvek.zaircut.data.DiagLog.read().takeLast(90_000)
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_SUBJECT, "Informe de ZairCut").putExtra(android.content.Intent.EXTRA_TEXT, text)
+        ctx.startActivity(android.content.Intent.createChooser(send, t("Compartir informe", "Share report")))
+    }
+    TextButton(onClick = { com.zairvek.zaircut.data.DiagLog.clear(); size = 0 }, modifier = Modifier.padding(horizontal = 8.dp)) { Text(t("Borrar registro", "Clear log")) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
