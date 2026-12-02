@@ -16,6 +16,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class UiSmokeTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    @get:Rule val timeout: org.junit.rules.Timeout = org.junit.rules.Timeout.seconds(180)
 
     private fun anyText(vararg t: String) = t.map { hasText(it) }.reduce { a, b -> a or b }
 

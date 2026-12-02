@@ -72,6 +72,13 @@ import kotlin.math.abs
 @RunWith(AndroidJUnit4::class)
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class EngineDeviceTest {
+    /** Ninguna prueba puede bloquear la ronda entera: si se cuelga, falla con su nombre y sigue la siguiente. */
+    @get:org.junit.Rule val timeout: org.junit.rules.Timeout = org.junit.rules.Timeout.seconds(480)
+    @get:org.junit.Rule val watcher = object : org.junit.rules.TestWatcher() {
+        override fun starting(d: org.junit.runner.Description) { android.util.Log.i("zaircut-test", "INICIO ${d.methodName}") }
+        override fun finished(d: org.junit.runner.Description) { android.util.Log.i("zaircut-test", "FIN ${d.methodName}") }
+    }
+
     companion object {
         lateinit var ctx: Context
         lateinit var media: File

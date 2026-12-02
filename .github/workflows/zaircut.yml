@@ -165,8 +165,9 @@ jobs:
           script: |
             adb shell mkdir -p /data/local/tmp/zc
             adb push build/testmedia/. /data/local/tmp/zc/
-            ./gradlew :app:connectedDebugAndroidTest --stacktrace || touch build/TESTS_FAILED
-            bash tools/permission_test.sh || touch build/TESTS_FAILED
+            adb logcat -G 16M || true
+            timeout 45m ./gradlew :app:connectedDebugAndroidTest --stacktrace || touch build/TESTS_FAILED
+            timeout 5m bash tools/permission_test.sh || touch build/TESTS_FAILED
             mkdir -p build/evidence
             adb pull /sdcard/Download/zaircut-report.json build/evidence/ || true
             adb pull /sdcard/Movies/ZairCut build/evidence/movies || true

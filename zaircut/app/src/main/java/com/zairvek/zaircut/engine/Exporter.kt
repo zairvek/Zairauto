@@ -65,6 +65,8 @@ class InsufficientStorageException(val needed: Long, val free: Long) :
 
 /** Exporta proyectos con Transformer de Media3 aplicando exactamente la misma composición que la vista previa. */
 @UnstableApi
+private const val TAG = "zaircut-export"
+
 class Exporter(private val context: Context) {
     @Volatile private var transformer: Transformer? = null
     @Volatile private var cancelled = false
@@ -102,6 +104,7 @@ class Exporter(private val context: Context) {
         }
 
         onState(ExportState.Preparing("Analizando audio y preparando efectos…"))
+        android.util.Log.i(TAG, "preparando ${req.kind} ${w}x$h@$fps ${codec} ${p.durationUs} us")
         val out = File(context.cacheDir, "export/${project.id}_${System.currentTimeMillis()}." + (if (req.kind == ExportKind.AUDIO_ONLY) "m4a" else "mp4")).apply { parentFile?.mkdirs() }
         val prepared = withContext(Dispatchers.IO) {
             LoudnessCache.computeMissing(context, p, resolver)
@@ -110,13 +113,18 @@ class Exporter(private val context: Context) {
         }
         if (cancelled) return ExportState.Cancelled.also(onState)
         val built = factory.build(p, CompositionFactory.Purpose.EXPORT, prepared, w, h, fps, audioOnly = req.kind == ExportKind.AUDIO_ONLY)
+        android.util.Log.i(TAG, "composición lista: ${built.composition.sequences.size} secuencias")
+        var lastLogged = -1
 
         val start = System.currentTimeMillis()
         val result = try {
             runTransformer(built.composition, out, codec, vbr, req) { prog ->
+                val decile = (prog * 10).toInt()
+                if (decile != lastLogged) { lastLogged = decile; android.util.Log.i(TAG, "progreso ${(prog * 100).toInt()} % tras ${System.currentTimeMillis() - start} ms") }
                 onState(ExportState.Running(prog, ExportMath.etaMs(System.currentTimeMillis() - start, prog), "Exportando ${(prog * 100).toInt()} %"))
             }
         } catch (e: ExportException) {
+            android.util.Log.w(TAG, "falló tras ${System.currentTimeMillis() - start} ms: ${e.errorCodeName}", e)
             out.delete()
             return if (cancelled) ExportState.Cancelled.also(onState) else ExportState.Failed(
                 "La exportación falló (${e.errorCodeName}). El proyecto no se ha modificado.",
@@ -125,6 +133,7 @@ class Exporter(private val context: Context) {
         } catch (e: kotlinx.coroutines.CancellationException) {
             out.delete(); transformer?.cancel(); throw e
         }
+        android.util.Log.i(TAG, "codificado en ${System.currentTimeMillis() - start} ms, ${result.fileSizeBytes} bytes")
         if (cancelled) { out.delete(); return ExportState.Cancelled.also(onState) }
 
         onState(ExportState.Preparing("Guardando…"))
