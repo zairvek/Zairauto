@@ -308,9 +308,10 @@ private fun AnimationPanel(vm: EditorViewModel, c: Clip) {
     val graphic = c.kind == ClipKind.TEXT || c.kind == ClipKind.STICKER
     val list = all.filter { a -> (!a.id.contains("typewriter") || c.kind == ClipKind.TEXT) && (!a.id.contains("blur") || !graphic) }
     val current = when (cat) { AnimCategory.IN -> c.animation.inAnim; AnimCategory.OUT -> c.animation.outAnim; AnimCategory.LOOP -> c.animation.loopAnim }
+    val frame = (if (c.kind == ClipKind.VIDEO || c.kind == ClipKind.IMAGE) rememberPlayheadFrame(vm, c) else null).let { f -> remember(f?.first) { f?.second?.asImageBitmap() } }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = current == null, onClick = { setAnim(vm, c, cat, null) }, label = { Text(t("Ninguna", "None")) })
-        list.forEach { a -> FilterChip(selected = current?.id == a.id, onClick = { setAnim(vm, c, cat, AnimationRef(a.id, current?.durationUs ?: if (cat == AnimCategory.LOOP) 1_200_000 else 500_000)) }, label = { Text(if (lang == "en") a.nameEn else a.nameEs) }) }
+        AnimationTile(t("Ninguna", "None"), null, frame, current == null) { setAnim(vm, c, cat, null) }
+        list.forEach { a -> AnimationTile(if (lang == "en") a.nameEn else a.nameEs, a, frame, current?.id == a.id) { setAnim(vm, c, cat, AnimationRef(a.id, current?.durationUs ?: if (cat == AnimCategory.LOOP) 1_200_000 else 500_000)) } }
     }
     current?.let { ref ->
         LiveSlider(t("Duración", "Duration"), ref.durationUs / 1e6f, 0.1f..(c.durationUs / 1e6f).coerceAtLeast(0.2f), format = { "%.1f s".format(it) }, onLive = {}) { v -> setAnim(vm, c, cat, ref.copy(durationUs = (v * 1e6).toLong())) }
@@ -789,9 +790,13 @@ private fun TransitionPanel(vm: EditorViewModel, c: Clip) {
     val idx = vm.current.mainTrack.clips.indexOfFirst { it.id == c.id }
     if (idx <= 0) { Hint(t("Selecciona un clip de la pista principal que no sea el primero (o toca el cuadro entre dos clips).", "Select a main-track clip other than the first (or tap the square between two clips).")); return }
     val cur = c.transitionIn
+    // vista previa animada: sale el clip anterior y entra este, con sus fotogramas
+    val prev = vm.current.mainTrack.clips[idx - 1]
+    val fa = rememberPlayheadFrame(vm, prev).let { f -> remember(f?.first) { f?.second?.asImageBitmap() } }
+    val fb = rememberPlayheadFrame(vm, c).let { f -> remember(f?.first) { f?.second?.asImageBitmap() } }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = cur == null, onClick = { vm.edit(Tr.t("Transición", "Transition")) { TimelineOps.setTransition(it, c.id, null) } }, label = { Text(t("Ninguna", "None")) })
-        Transitions.all.forEach { tr -> FilterChip(selected = cur?.id == tr.id, onClick = { vm.edit(Tr.t("Transición", "Transition")) { TimelineOps.setTransition(it, c.id, TransitionSpec(tr.id, cur?.durationUs ?: tr.defaultDurationUs)) } }, label = { Text(if (lang == "en") tr.nameEn else tr.nameEs) }) }
+        TransitionTile(t("Ninguna", "None"), null, fa, fb, cur == null) { vm.edit(Tr.t("Transición", "Transition")) { TimelineOps.setTransition(it, c.id, null) } }
+        Transitions.all.forEach { tr -> TransitionTile(if (lang == "en") tr.nameEn else tr.nameEs, tr, fa, fb, cur?.id == tr.id) { vm.edit(Tr.t("Transición", "Transition")) { TimelineOps.setTransition(it, c.id, TransitionSpec(tr.id, cur?.durationUs ?: tr.defaultDurationUs)) } } }
     }
     cur?.let { tr -> LiveSlider(t("Duración", "Duration"), tr.durationUs / 1e6f, 0.1f..2f, format = { "%.1f s".format(it) }, onLive = {}) { v -> vm.edit(Tr.t("Transición", "Transition")) { TimelineOps.setTransition(it, c.id, tr.copy(durationUs = (v * 1e6).toLong())) } } }
     TextButton(onClick = { cur?.let { tr -> vm.edit(Tr.t("Transición a todos", "Transition to all")) { p -> p.mainTrack.clips.drop(1).fold(p) { acc, cl -> runCatching { TimelineOps.setTransition(acc, cl.id, tr) }.getOrDefault(acc) } } } }, enabled = cur != null, modifier = Modifier.padding(horizontal = 8.dp)) { Text(t("Aplicar a todos los cortes", "Apply to all cuts")) }
