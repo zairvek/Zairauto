@@ -239,7 +239,6 @@ fun EditorScreen(projectId: String, preferAutosave: Boolean) {
                                 if (c != null) vm.selection.value = c.id else tool("add_main")
                             },
                             onDeselect = { vm.selection.value = null })
-                        }
                     }
                 }
             }

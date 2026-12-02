@@ -122,7 +122,7 @@ private fun DiagnosticsRow() {
     NavRow(t("Informe de errores", "Error report"), t("Comparte el registro si algo falla (${size / 1024} KB, sin claves ni proyectos)", "Share the log if something fails (${size / 1024} KB, no keys or projects)")) {
         val text = "ZairCut ${BuildConfig.VERSION_NAME} (${BuildConfig.GIT_SHA})\n" + com.zairvek.zaircut.data.DiagLog.read().takeLast(90_000)
         val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_SUBJECT, "Informe de ZairCut").putExtra(android.content.Intent.EXTRA_TEXT, text)
-        ctx.startActivity(android.content.Intent.createChooser(send, t("Compartir informe", "Share report")))
+        ctx.startActivity(android.content.Intent.createChooser(send, com.zairvek.zaircut.ui.common.Tr.t("Compartir informe", "Share report")))
     }
     TextButton(onClick = { com.zairvek.zaircut.data.DiagLog.clear(); size = 0 }, modifier = Modifier.padding(horizontal = 8.dp)) { Text(t("Borrar registro", "Clear log")) }
 }
