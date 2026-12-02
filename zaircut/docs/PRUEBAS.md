@@ -36,10 +36,10 @@ Resultado de la última ronda completa en CI (las pruebas se ejecutan en este or
 | `i_audioOnlyGifFrame` | Exportar solo audio (M4A), un GIF y un fotograma PNG | OK. M4A AAC de 9,97 s; GIF 480×480; PNG 720×720 que muestra el reloj del video en 00:00:01.000 |
 | `j_compositorOrder` | Una superposición roja debe quedar encima de la capa principal azul | OK. Centro #FF0000, borde #0000FF |
 | `k_keyframeTimestamps` | Superposición que empieza en 1 s con keyframes de posición: oculta antes, a la izquierda al empezar, a la derecha 1 s después | OK. Confirma que los efectos reciben tiempos de la secuencia (`EngineConfig.sequenceTimestamps = true`) |
-| `l_previewMatchesExport` | La vista previa (CompositionPlayer) reproduce la misma animación: fotogramas capturados con su tiempo exacto | OK. Fotogramas a 0,53 s, 1,33 s, 1,67 s y 2,30 s con la superposición donde corresponde |
+| `l_previewMatchesExport` | La vista previa (CompositionPlayer) reproduce la misma animación: fotogramas capturados con su tiempo exacto (`VideoFrameMetadataListener`) y comparados con la posición que debe tener la superposición en ese instante | OK en rondas anteriores (fotogramas a 0,53 s, 1,33 s, 1,67 s y 2,30 s). Confirma `EngineConfig.previewSequenceTimestamps = true`: con la otra base de tiempos la comprobación falla |
 | `m_fullWorkflowSaveReopenExport` | Flujo completo (ver abajo) | OK |
 | `n_previewDiagnostics` | La vista previa avanza con Media3 sola y con ZairCut (imagen, video, dos capas) | OK |
-| `o_previewSeekDiagnostics` | Mover la vista previa con el video en pausa y durante la reproducción | Ver «Vista previa en pausa» |
+| `o_previewSeekDiagnostics` | Mover la vista previa con el video en pausa y durante la reproducción, con Media3 sola y con ZairCut | OK para la solución que usa el editor (preparar en la posición). Ver «Mover la vista previa» |
 | `UiSmokeTest` | Abrir la app, crear un proyecto vacío, enviar la app a segundo plano y volver | OK |
 | `PermissionTest` (aparte, sin permisos concedidos) | Abrir la cámara, denegar cámara y micrófono, ver el aviso y seguir editando | Ver «Permisos» |
 
