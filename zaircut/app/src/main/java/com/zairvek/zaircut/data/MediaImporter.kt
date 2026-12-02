@@ -59,7 +59,8 @@ class MediaImporter(private val context: Context) {
         try {
             if (kind == MediaKind.IMAGE) {
                 val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                cr.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) } ?: throw ImportError(uri, "No se puede abrir el archivo")
+                cr.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opts); true } ?: throw ImportError(uri, "No se puede abrir el archivo")
+                if (opts.outWidth <= 0 || opts.outHeight <= 0) throw ImportError(uri, "Imagen no válida")
                 var rot = 0
                 runCatching { cr.openInputStream(uri)?.use { rot = androidx.exifinterface.media.ExifInterface(it).rotationDegrees } }
                 return MediaAsset(Ids.new("med"), uri.toString(), kind, name, 0, opts.outWidth, opts.outHeight, rot, 0f, false, false, size, mime, false, modified, origin)

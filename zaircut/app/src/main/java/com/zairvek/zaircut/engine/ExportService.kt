@@ -59,7 +59,9 @@ class ExportService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createChannel()
         val n = notification("Preparando exportación…", -1)
-        ServiceCompat.startForeground(this, NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING)
+        // mediaProcessing existe desde Android 15; antes se usa dataSync
+        val type = if (android.os.Build.VERSION.SDK_INT >= 35) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        ServiceCompat.startForeground(this, NOTIF_ID, n, type)
         val work = ExportManager.pending
         if (work == null || job?.isActive == true) { if (work == null) stopSelf(); return START_NOT_STICKY }
         ExportManager.pending = null

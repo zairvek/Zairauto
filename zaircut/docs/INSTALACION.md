@@ -1,0 +1,47 @@
+# Instalación y uso de ZairCut
+
+## Instalar la APK en el Galaxy S24 Ultra
+
+1. En el teléfono, abre **github.com/zairvek/zairauto/releases/tag/zaircut-pruebas** y descarga **ZairCut.apk**.
+2. Ábrela. Android pedirá permitir instalar apps de esa fuente (Chrome o Mis archivos): acéptalo solo para esta instalación.
+3. Abre ZairCut. No hace falta cuenta.
+
+Tipo de APK: **compilación de pruebas** (*release* sin ofuscar, `minSdk 29`, `targetSdk 36`, ABI `arm64-v8a` y `x86_64`). Va firmada con una clave de pruebas generada en CI y conservada en la caché de GitHub Actions, para que las actualizaciones se instalen encima sin borrar proyectos. Si esa caché caduca (7 días sin compilaciones), la siguiente APK tendrá otra firma y habrá que desinstalar antes; guarda tus proyectos como paquete (`.zcpkg`) antes de hacerlo.
+
+Para una firma permanente propia, crea los secretos del repositorio `ZAIRCUT_KEYSTORE_B64` (keystore en base64, alias `zaircut`) y `ZAIRCUT_KEYSTORE_PASSWORD`; el workflow los usa automáticamente.
+
+## Compilar desde el código
+
+Requisitos: JDK 21, Android SDK con plataforma 36 y build-tools 36, acceso a Google Maven y Maven Central.
+
+```bash
+cd zaircut
+./gradlew :core:test                 # pruebas del núcleo (no necesita Android)
+./gradlew :app:assembleRelease       # app/build/outputs/apk/release/app-release.apk
+./gradlew :app:connectedDebugAndroidTest   # pruebas en un emulador o teléfono conectado
+```
+
+Sin acceso a Google Maven se puede compilar y probar solo el núcleo: `ZAIRCUT_CORE_ONLY=1 ./gradlew :core:test`.
+
+## Uso básico
+
+1. **Inicio → Nuevo proyecto**: nombre y formato (9:16, 16:9, 1:1, 4:5, 4:3, 3:4, 21:9 o personalizado en el editor). Elige medios de la galería, de archivos/carpetas/nube (selector de Android) o crea un proyecto vacío.
+2. **Editor**: vista previa arriba, transporte, línea de tiempo y herramientas abajo. El cursor está fijo en el centro; desliza la línea de tiempo para moverte y pellizca para hacer zoom.
+   - Toca un clip para seleccionarlo; arrastra sus bordes blancos para recortar; mantén pulsado y arrastra para moverlo (también entre pista principal y superposición).
+   - El cuadro entre dos clips abre las transiciones.
+   - La lupa busca cualquier herramienta con su explicación.
+   - Los paneles ocupan la parte inferior: la vista previa sigue visible.
+   - El rombo añade o quita un keyframe en el cursor. Con el modo keyframe activo, mover o escalar en la vista previa crea keyframes.
+3. **Guardar**: automático (cada 15 s por defecto) y manual con el disquete. Al salir también se guarda.
+4. **Exportar**: resolución hasta 4K, 24–60 FPS, H.264 o H.265, bitrate automático o propio con estimación de tamaño, galería o carpeta, solo audio, GIF o fotograma. La exportación continúa en segundo plano y al final comprueba duración, tamaño y orientación del archivo.
+
+## Recuperación y archivos movidos
+
+- Si la app se cierra sin guardar, el proyecto aparece como **Recuperable** y al abrirlo se ofrece el autoguardado.
+- Si un video original se movió o borró, el editor lo avisa y permite **buscarlo automáticamente** (por nombre, tamaño y duración) o elegirlo a mano. El proyecto no se pierde.
+- Activa **Ajustes → Copiar los archivos importados al proyecto** si quieres que el proyecto no dependa de los originales.
+
+## Copias de seguridad
+
+- Menú de cada proyecto → **Guardar paquete con medios** (`.zcpkg`): un ZIP con el proyecto, sus medios y datos derivados. Se puede guardar en Google Drive u otra app y abrir con **Inicio → Abrir paquete**.
+- **Ajustes → Cuenta y nube**: subir y restaurar paquetes en un servidor WebDAV propio (Nextcloud, ownCloud, NAS).

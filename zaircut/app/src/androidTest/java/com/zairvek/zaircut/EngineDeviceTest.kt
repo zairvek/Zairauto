@@ -217,16 +217,24 @@ class EngineDeviceTest {
     }
 
     @Test fun e_sixtyFpsAndOrientation() {
-        var p = newProject("60fps", 16, 9)
         val (sixty, rot) = importAll("sixty.mp4", "portrait_rot.mp4").let { it[0] to it[1] }
         assertTrue(sixty.frameRate > 50f)
-        p = TimelineOps.insertIntoMain(p, listOf(sixty, rot)).first
-        val done = export(p, ExportRequest(ExportKind.VIDEO, 360, 60, fileName = "test_60fps"))
-        val m = meta(done.uri)
-        val frames = m["frames"]?.toIntOrNull() ?: 0
-        val fps = frames / (m["duration"]!!.toLong() / 1000f)
-        report.put("sixty_fps_measured", fps).put("sixty_meta", JSONObject(m)); saveReport()
-        assertTrue("FPS medidos $fps", fps > 45f)
+        // 60 FPS de un material de 60 FPS
+        val p60 = TimelineOps.insertIntoMain(newProject("60fps", 16, 9), listOf(sixty)).first
+        val d60 = export(p60, ExportRequest(ExportKind.VIDEO, 360, 60, fileName = "test_60fps"))
+        val m = meta(d60.uri)
+        val fps = (m["frames"]?.toIntOrNull() ?: 0) / (m["duration"]!!.toLong() / 1000f)
+        // video con rotación de contenedor en un lienzo vertical: el resultado debe ser vertical y no negro
+        val pr = TimelineOps.insertIntoMain(newProject("rotacion", 9, 16), listOf(rot)).first
+        val dr = export(pr, ExportRequest(ExportKind.VIDEO, 360, 30, fileName = "test_rotacion"))
+        val mr = meta(dr.uri)
+        val (w, h) = (mr["width"]!!.toInt() to mr["height"]!!.toInt()).let { if ((mr["rotation"]?.toIntOrNull() ?: 0) % 180 != 0) it.second to it.first else it }
+        val b = frame(dr.uri, 1_000_000)
+        var lit = 0; for (y in 0 until b.height step 16) for (x in 0 until b.width step 16) { val c = b.getPixel(x, y); if (((c shr 16) and 0xFF) + ((c shr 8) and 0xFF) + (c and 0xFF) > 120) lit++ }
+        report.put("sixty_fps_measured", fps).put("sixty_meta", JSONObject(m)).put("rotation_out", "${w}x$h").put("rotation_lit_samples", lit); saveReport()
+        assertTrue("FPS medidos $fps", fps > 50f)
+        assertTrue("Salida vertical esperada: ${w}x$h", h > w)
+        assertTrue("El video rotado no debe salir negro", lit > 20)
     }
 
     @Test fun f_lowStorageIsDetected() {

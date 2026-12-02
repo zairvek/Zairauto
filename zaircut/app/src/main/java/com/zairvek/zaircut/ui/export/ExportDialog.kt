@@ -91,6 +91,7 @@ fun ExportDialog(p: Project, vm: EditorViewModel, onDismiss: () -> Unit) {
             scope.launch { container.settings.update { it.copy(exportFolderUri = uri.toString()) } }
         }
     }
+    val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val (w, h) = p.canvas.sizeFor(short)
     val mime = if (codec == VideoCodec.H265) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
     val supported = remember(w, h, fps, codec) { encoderSupports(mime, w, h, fps) }
@@ -165,6 +166,7 @@ fun ExportDialog(p: Project, vm: EditorViewModel, onDismiss: () -> Unit) {
                 folder?.let { Text(Uri.parse(it).lastPathSegment ?: it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall) }
                 Button(onClick = {
                     val pp = p.copy(export = p.export.copy(shortSide = short, fps = fps, codec = codec, videoBitrate = if (customBitrate) br else 0, stableMode = stable, includeWatermark = watermark))
+                    if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notifPerm.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                     vm.edit(Tr.t("Ajustes de exportación", "Export settings")) { it.copy(export = pp.export) }
                     vm.save(true)
                     val at = vm.position.value

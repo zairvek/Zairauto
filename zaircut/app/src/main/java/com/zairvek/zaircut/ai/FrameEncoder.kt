@@ -190,9 +190,16 @@ class FrameReader(context: Context, uri: Uri) : AutoCloseable {
 
     /** Fotogramas [start, start+count) en formato RGB_565 (menos memoria) o ARGB. */
     fun frames(start: Int, count: Int, argb: Boolean = true): List<Bitmap> {
-        val p = MediaMetadataRetriever.BitmapParams().apply { preferredConfig = if (argb) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565 }
-        return r.getFramesAtIndex(start.coerceAtLeast(0), count.coerceAtMost(frameCount - start).coerceAtLeast(1), p)
+        val n = count.coerceAtMost(frameCount - start).coerceAtLeast(1)
+        if (byIndexWorks) {
+            val p = MediaMetadataRetriever.BitmapParams().apply { preferredConfig = if (argb) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565 }
+            runCatching { return r.getFramesAtIndex(start.coerceAtLeast(0), n, p) }.onFailure { byIndexWorks = false }
+        }
+        // alternativa: un fotograma por tiempo (más lenta, pero funciona en todos los decodificadores)
+        return (start until start + n).mapNotNull { i -> r.getFrameAtTime((i * 1_000_000L / fps).toLong(), MediaMetadataRetriever.OPTION_CLOSEST) }
     }
+
+    private var byIndexWorks = true
 
     fun frameAt(us: Long, maxSide: Int): Bitmap? {
         val ratio = if (width > height) maxSide.toFloat() / width else maxSide.toFloat() / height

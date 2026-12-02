@@ -209,9 +209,18 @@ fun CameraScreen(projectId: String?) {
                     Icon(if (!video) Icons.Filled.PhotoCamera else if (recording != null) Icons.Filled.Stop else Icons.Filled.FiberManualRecord, t("Capturar", "Capture"), Modifier.size(48.dp), tint = if (video) Color.Red else Color.Black)
                 }
                 Button(enabled = captured.isNotEmpty() && recording == null, onClick = {
+                    if (projectId != null) {
+                        // el editor está abierto: le pasamos las capturas para no pisar sus cambios
+                        val files = container.projects.files(projectId)
+                        for ((f, _) in captured) {
+                            val dst = File(files.derived, f.name); f.copyTo(dst, overwrite = true); f.delete()
+                            com.zairvek.zaircut.ui.ai.PendingInserts.add(com.zairvek.zaircut.ui.ai.PendingInserts.Item(projectId, dst, "main", Tr.t("Cámara", "Camera"), MediaOrigin.CAMERA, "Grabación del usuario", filter.id, beauty, sticker))
+                        }
+                        captured.clear(); nav.back(); return@Button
+                    }
                     scope.launch {
                         val id = withContext(Dispatchers.IO) {
-                            val p0 = projectId?.let { container.projects.open(it).project.also { _ -> container.projects.close(it) } } ?: container.projects.create(Tr.t("Grabación", "Recording"), CanvasSettings(if (ratio == AspectRatio.RATIO_16_9) 9 else 3, if (ratio == AspectRatio.RATIO_16_9) 16 else 4))
+                            val p0 = container.projects.create(Tr.t("Grabación", "Recording"), CanvasSettings(if (ratio == AspectRatio.RATIO_16_9) 9 else 3, if (ratio == AspectRatio.RATIO_16_9) 16 else 4))
                             val files = container.projects.files(p0.id)
                             val assets = captured.map { (f, _) ->
                                 val dst = File(files.derived, f.name); f.copyTo(dst, overwrite = true); f.delete()

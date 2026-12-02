@@ -171,7 +171,8 @@ jobs:
             adb pull /sdcard/Movies/ZairCut build/evidence/movies || true
             adb pull /sdcard/Pictures/ZairCut build/evidence/pictures || true
             adb pull /sdcard/Music/ZairCut build/evidence/music || true
-            adb logcat -d -t 3000 > build/evidence/logcat.txt || true
+            adb logcat -d > build/evidence/logcat.txt || true
+            grep -iE "Transformer|VideoFrameProcessor|Compositor|ExportException|MuxerWrapper|AssetLoader|ImageAssetLoader|BitmapTextureManager|zaircut|AndroidRuntime|FATAL|GlUtil|ShaderProgram" build/evidence/logcat.txt | grep -v "chatty" | tail -250 || true
 
       - name: Verificar exportaciones con ffprobe/ffmpeg (otro reproductor)
         if: always()

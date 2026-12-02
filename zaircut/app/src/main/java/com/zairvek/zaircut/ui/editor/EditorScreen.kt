@@ -287,7 +287,12 @@ fun insertPending(vm: EditorViewModel, item: com.zairvek.zaircut.ui.ai.PendingIn
         val dur = vm.current.findClip(id)?.second?.durationUs ?: 0
         vm.message.value = Tr.t("Voz regenerada: ${TimeFormat.short(dur)} para un hueco de ${TimeFormat.short(endUs - startUs)}", "Voice regenerated: ${TimeFormat.short(dur)} for a ${TimeFormat.short(endUs - startUs)} gap")
     } else {
-        vm.addGeneratedFile(item.file, item.origin, item.kind, item.label, license = item.license, role = if (item.kind == "audio") com.zairvek.zaircut.core.model.AudioRole.MUSIC else com.zairvek.zaircut.core.model.AudioRole.VOICE)
+        val id = vm.addGeneratedFile(item.file, item.origin, item.kind, item.label, atUs = if (item.kind == "main") vm.current.durationUs else vm.position.value, license = item.license, role = if (item.kind == "audio") com.zairvek.zaircut.core.model.AudioRole.MUSIC else com.zairvek.zaircut.core.model.AudioRole.VOICE) ?: return
+        if (item.filterId != null || item.retouch || item.sticker != null) vm.edit(Tr.t("Cámara", "Camera")) { p0 ->
+            var p = TimelineOps.updateClip(p0, id) { c -> c.copy(visual = c.visual.copy(filter = item.filterId?.let { com.zairvek.zaircut.core.model.FilterRef(it, 1f) } ?: c.visual.filter, retouch = if (item.retouch) com.zairvek.zaircut.core.model.RetouchSettings(smoothSkin = 0.4f) else c.visual.retouch)) }
+            item.sticker?.let { st -> val c = p.findClip(id)!!.second; p = TimelineOps.addSticker(p, st, c.startUs, c.durationUs).first }
+            p
+        }
     }
 }
 
@@ -424,6 +429,7 @@ private fun MissingMediaDialog(vm: EditorViewModel, missing: List<com.zairvek.za
     var target by remember { mutableStateOf<com.zairvek.zaircut.core.model.MediaAsset?>(null) }
     var dismissed by remember { mutableStateOf(false) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> val a = target; if (uri != null && a != null) vm.relink(a, uri) }
+    val readPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { vm.autoRelink() }
     if (dismissed) return
     AlertDialog(
         onDismissRequest = { dismissed = true },
@@ -442,7 +448,11 @@ private fun MissingMediaDialog(vm: EditorViewModel, missing: List<com.zairvek.za
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { vm.autoRelink() }) { Text(t("Buscar automáticamente", "Search automatically")) } },
+        confirmButton = { TextButton(onClick = {
+            // buscar en la galería requiere permiso de lectura de medios
+            if (android.os.Build.VERSION.SDK_INT >= 33) readPerm.launch(arrayOf(android.Manifest.permission.READ_MEDIA_VIDEO, android.Manifest.permission.READ_MEDIA_IMAGES, android.Manifest.permission.READ_MEDIA_AUDIO))
+            else readPerm.launch(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE))
+        }) { Text(t("Buscar automáticamente", "Search automatically")) } },
         dismissButton = { TextButton(onClick = { dismissed = true }) { Text(t("Más tarde", "Later")) } },
     )
 }

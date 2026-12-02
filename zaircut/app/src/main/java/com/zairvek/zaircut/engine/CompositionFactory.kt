@@ -240,7 +240,8 @@ class CompositionFactory(private val context: Context, private val resolver: Med
         }
         if (duration > t + 1000) items += filler(duration - t, isMain, p, prep, W, H, fps)
         val types = if (anyAudio) setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO) else setOf(C.TRACK_TYPE_VIDEO)
-        return EditedMediaItemSequence.Builder(types).addItems(items).apply { if (anyAudio) experimentalSetForceAudioTrack(true) }.build()
+        // Con tipos de pista explícitos, Media3 genera silencio para los elementos sin audio (imágenes).
+        return EditedMediaItemSequence.Builder(types).addItems(items).build()
     }
 
     private fun filler(durUs: Long, isMain: Boolean, p: Project, prep: PreparedData, W: Int, H: Int, fps: Int): EditedMediaItem {

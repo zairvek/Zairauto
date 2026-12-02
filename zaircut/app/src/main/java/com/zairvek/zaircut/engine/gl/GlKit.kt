@@ -99,9 +99,10 @@ object GlKit {
     }
 
     fun drawQuad(posLoc: Int = 0, quad: FloatBuffer = FULL_QUAD) {
-        quad.position(0)
+        // copia con posición propia: la vista previa y la exportación pueden dibujar a la vez
+        val q = quad.duplicate().apply { position(0) }
         GLES20.glEnableVertexAttribArray(posLoc)
-        GLES20.glVertexAttribPointer(posLoc, 2, GLES20.GL_FLOAT, false, 0, quad)
+        GLES20.glVertexAttribPointer(posLoc, 2, GLES20.GL_FLOAT, false, 0, q)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
     }
 

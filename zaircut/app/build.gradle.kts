@@ -70,6 +70,13 @@ kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
 
+// La APK de release es para teléfonos (arm64-v8a); x86_64 solo hace falta en el emulador (debug).
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.jniLibs.excludes.add("lib/x86_64/**")
+    }
+}
+
 dependencies {
     implementation(project(":core"))
 

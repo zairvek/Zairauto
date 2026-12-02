@@ -91,7 +91,8 @@ import java.io.File
 
 /** Resultados de herramientas que el editor debe insertar al volver (proyecto → archivos). */
 object PendingInserts {
-    data class Item(val projectId: String, val file: File, val kind: String, val label: String, val origin: MediaOrigin, val license: String)
+    data class Item(val projectId: String, val file: File, val kind: String, val label: String, val origin: MediaOrigin, val license: String,
+                    val filterId: String? = null, val retouch: Boolean = false, val sticker: String? = null)
     val queue = MutableStateFlow<List<Item>>(emptyList())
     fun add(i: Item) { queue.value = queue.value + i }
     fun take(projectId: String): List<Item> { val mine = queue.value.filter { it.projectId == projectId }; queue.value = queue.value - mine.toSet(); return mine }
