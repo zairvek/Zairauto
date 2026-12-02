@@ -178,7 +178,8 @@ fun EditorScreen(projectId: String, preferAutosave: Boolean) {
                 }
             }
             val previewArea: @Composable (Modifier) -> Unit = { m ->
-                Box(m.fillMaxWidth().background(Color.Black), contentAlignment = Alignment.Center) {
+                // fondo gris muy oscuro alrededor: deja ver los bordes del lienzo (que es negro)
+                Box(m.fillMaxWidth().background(Color(0xFF1A1A22)), contentAlignment = Alignment.Center) {
                     PreviewSurface(vm, p, selection, position, kfMode)
                     ScrubFrame(vm, p)
                     if (previewBusy) CircularProgressIndicator(Modifier.align(Alignment.TopEnd).padding(8.dp).size(20.dp), strokeWidth = 2.dp)
