@@ -31,7 +31,6 @@ import com.zairvek.zaircut.core.model.FitMode
 import com.zairvek.zaircut.core.model.MediaAsset
 import com.zairvek.zaircut.core.model.MediaKind
 import com.zairvek.zaircut.core.model.Project
-import com.zairvek.zaircut.core.model.SpeedMode
 import com.zairvek.zaircut.core.model.Track
 import com.zairvek.zaircut.core.model.TrackType
 import com.zairvek.zaircut.core.speed.SpeedMath
@@ -286,12 +285,10 @@ class CompositionFactory(private val context: Context, private val resolver: Med
             .build()
         val audioProcs = ArrayList<AudioProcessor>()
         val videoFx = ArrayList<Effect>()
-        if (!c.speed.isIdentity) {
-            val pair = Effects.createExperimentalSpeedChangingEffect(speedProvider(c))
-            audioProcs += pair.first
-            videoFx += pair.second
-        }
-        val pitchRatio = Pitch.semitonesToRatio(c.audio.pitchSemitones) * (if (!c.speed.preservePitch && c.speed.mode == SpeedMode.CONSTANT) c.speed.rate else 1f)
+        // La velocidad va en EditedMediaItem.setSpeed (API oficial de Media3 1.11): la curva se interpreta en
+        // tiempo del clip y funciona en todas las capas, en exportación y en vista previa. El tono lo
+        // conserva Media3 si se pide; aquí solo queda el cambio de tono propio del clip.
+        val pitchRatio = Pitch.semitonesToRatio(c.audio.pitchSemitones)
         if (kotlin.math.abs(pitchRatio - 1f) > 0.001f) audioProcs += SonicAudioProcessor().apply { setPitch(pitchRatio) }
         val replaced = c.audio.denoise && c.audio.denoisedMediaId != null
         audioProcs += ClipAudioProcessor(ClipAudioParams(
@@ -301,7 +298,9 @@ class CompositionFactory(private val context: Context, private val resolver: Med
             silent = track.muted || c.audio.muted || replaced,
         ))
         videoFx += ClipRenderEffect(spec)
-        return EditedMediaItem.Builder(item).setEffects(Effects(audioProcs, videoFx)).build()
+        return EditedMediaItem.Builder(item).setEffects(Effects(audioProcs, videoFx))
+            .apply { if (!c.speed.isIdentity) setSpeed(androidx.media3.common.SpeedParameters(speedProvider(c), c.speed.preservePitch)).setFrameRate(fps) }
+            .build()
     }
 
     private fun roleOf(c: Clip, t: Track): AudioRole = if (c.audio.role != AudioRole.AUTO) c.audio.role else if (t.audioRole != AudioRole.AUTO) t.audioRole else if (t.type == TrackType.AUDIO) AudioRole.MUSIC else AudioRole.VOICE
@@ -338,12 +337,13 @@ class CompositionFactory(private val context: Context, private val resolver: Med
             val item = MediaItem.Builder().setUri(resolver.uriFor(src))
                 .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionUs(s).setEndPositionUs(e).build()).build()
             val procs = ArrayList<AudioProcessor>()
-            if (!c.speed.isIdentity) procs += Effects.createExperimentalSpeedChangingEffect(speedProvider(c)).first
-            val pitchRatio = Pitch.semitonesToRatio(c.audio.pitchSemitones) * (if (!c.speed.preservePitch && c.speed.mode == SpeedMode.CONSTANT) c.speed.rate else 1f)
+            val pitchRatio = Pitch.semitonesToRatio(c.audio.pitchSemitones)
             if (kotlin.math.abs(pitchRatio - 1f) > 0.001f) procs += SonicAudioProcessor().apply { setPitch(pitchRatio) }
             procs += ClipAudioProcessor(ClipAudioParams(c.audio, c.startUs, c.durationUs, if (t.muted) 0f else t.volume, prep.normalizeGains[c.id] ?: 1f,
                 if (roleOf(c, t) == AudioRole.MUSIC) prep.ducking else null, t.muted || c.audio.muted))
-            b.addItem(EditedMediaItem.Builder(item).setRemoveVideo(true).setEffects(Effects(procs, emptyList())).build())
+            b.addItem(EditedMediaItem.Builder(item).setRemoveVideo(true).setEffects(Effects(procs, emptyList()))
+                .apply { if (!c.speed.isIdentity) setSpeed(androidx.media3.common.SpeedParameters(speedProvider(c), c.speed.preservePitch)) }
+                .build())
             cur = c.startUs + c.durationUs
             count++
         }

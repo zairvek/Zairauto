@@ -482,6 +482,62 @@ class EngineDeviceTest {
         return { t -> best[t]?.second }
     }
 
+    /** Reproduce una composición en CompositionPlayer sobre un ImageReader y cuenta los fotogramas que llegan. */
+    private fun playCount(comp: androidx.media3.transformer.Composition, multi: Boolean = true, w: Int = 640, h: Int = 360, seconds: Long = 12): String {
+        val reader = android.media.ImageReader.newInstance(w, h, android.graphics.PixelFormat.RGBA_8888, 3,
+            android.hardware.HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or android.hardware.HardwareBuffer.USAGE_CPU_READ_OFTEN)
+        val thread = android.os.HandlerThread("diag-vista").apply { start() }
+        val n = java.util.concurrent.atomic.AtomicInteger()
+        reader.setOnImageAvailableListener({ r -> r.acquireLatestImage()?.use { n.incrementAndGet() } }, android.os.Handler(thread.looper))
+        val inst = InstrumentationRegistry.getInstrumentation()
+        lateinit var player: androidx.media3.transformer.CompositionPlayer
+        inst.runOnMainSync {
+            player = androidx.media3.transformer.CompositionPlayer.Builder(ctx)
+                .apply { if (multi) setVideoGraphFactory(androidx.media3.effect.MultipleInputVideoGraph.Factory()) }.build()
+            player.setVideoSurface(reader.surface, androidx.media3.common.util.Size(w, h))
+            player.setComposition(comp); player.prepare(); player.play()
+        }
+        val deadline = System.currentTimeMillis() + seconds * 1000
+        var state = 0
+        while (System.currentTimeMillis() < deadline) {
+            inst.runOnMainSync { state = player.playbackState }
+            if (state == androidx.media3.common.Player.STATE_ENDED) break
+            Thread.sleep(200)
+        }
+        var info = ""
+        inst.runOnMainSync { info = "estado=${player.playbackState} pos=${player.currentPosition} ms error=${player.playerError?.errorCodeName ?: "-"}"; player.release() }
+        reader.close(); thread.quitSafely()
+        val res = "fotogramas=${n.get()} $info"
+        android.util.Log.i("zaircut-test", "diagnóstico vista previa: $res")
+        return res
+    }
+
+    /**
+     * Diagnóstico de la vista previa: separa Media3 sola, el grafo de varias entradas y el motor de ZairCut.
+     * Deja los recuentos en el informe y falla si la vista previa de ZairCut con varias capas no avanza.
+     */
+    @Test fun n_previewDiagnostics() {
+        val pres = listOf<androidx.media3.common.Effect>(androidx.media3.effect.Presentation.createForWidthAndHeight(640, 360, androidx.media3.effect.Presentation.LAYOUT_SCALE_TO_FIT))
+        val d = JSONObject()
+        val c1 = androidx.media3.transformer.Composition.Builder(listOf(rawSeq(rawImage(0xFF0000FF, 3000, pres)))).build()
+        d.put("media3_1_imagen_grafo_simple", playCount(c1, multi = false))
+        d.put("media3_1_imagen_grafo_multiple", playCount(c1))
+        d.put("media3_2_imagenes", playCount(androidx.media3.transformer.Composition.Builder(listOf(rawSeq(rawImage(0xFF0000FF, 3000, pres)), rawSeq(rawImage(0xFFFF0000, 3000, pres)))).build()))
+        val land = importAll("landscape.mp4").first()
+        val vid = androidx.media3.transformer.EditedMediaItem.Builder(androidx.media3.common.MediaItem.fromUri(MediaResolver(ctx, ProjectFiles(ctx, "diag")).uriFor(land))).build()
+        d.put("media3_video", playCount(androidx.media3.transformer.Composition.Builder(listOf(androidx.media3.transformer.EditedMediaItemSequence.Builder(setOf(androidx.media3.common.C.TRACK_TYPE_VIDEO, androidx.media3.common.C.TRACK_TYPE_AUDIO)).addItem(vid).build())).build()))
+        fun zc(p: Project): androidx.media3.transformer.Composition {
+            val f = com.zairvek.zaircut.engine.CompositionFactory(ctx, MediaResolver(ctx, ProjectFiles(ctx, p.id)))
+            return f.build(p, com.zairvek.zaircut.engine.CompositionFactory.Purpose.PREVIEW, f.prepare(p, com.zairvek.zaircut.engine.CompositionFactory.Purpose.PREVIEW, 640, 360), 640, 360, 30).composition
+        }
+        d.put("zaircut_1_imagen", playCount(zc(TimelineOps.insertIntoMain(newProject("diag vista 1", 16, 9), listOf(colorAsset(0xFF0000FF)), null, 3_000_000).first)))
+        d.put("zaircut_1_video", playCount(zc(TimelineOps.insertIntoMain(newProject("diag vista 2", 16, 9), listOf(land)).first)))
+        d.put("zaircut_2_capas", playCount(zc(keyframeProject("diag vista 3"))))
+        report.put("diagnostico_vista_previa", d); saveReport()
+        val frames = Regex("fotogramas=(\\d+)").find(d.getString("zaircut_2_capas"))?.groupValues?.get(1)?.toInt() ?: 0
+        assertTrue("Diagnóstico de vista previa: ${d.toString(1)}", frames > 10)
+    }
+
     @Test fun f_engineFlags() {
         report.put("compositorTopFirst", EngineConfig.compositorTopFirst).put("sequenceTimestamps", EngineConfig.sequenceTimestamps).put("previewSequenceTimestamps", EngineConfig.previewSequenceTimestamps)
             .put("device", "${Build.MANUFACTURER} ${Build.MODEL} API ${Build.VERSION.SDK_INT} ${Build.SUPPORTED_ABIS.joinToString()}")
