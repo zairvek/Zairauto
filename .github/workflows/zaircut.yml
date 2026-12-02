@@ -107,7 +107,7 @@ jobs:
             zaircut/ZairCut-proyecto.zip
 
       - name: Publicar versión de pruebas
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -115,7 +115,7 @@ jobs:
           gh release create zaircut-pruebas ZairCut.apk ZairCut-proyecto.zip \
             --target "$GITHUB_SHA" --prerelease \
             --title "ZairCut (compilación de pruebas)" \
-            --notes "APK de **pruebas** (no es una versión estable). Tipo: release sin ofuscar, firmada con: ${SIGNING_KIND}. Compilado desde ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Instrucciones: zaircut/docs/INSTALACION.md"
+            --notes "APK de **pruebas** (no es una versión estable ni un equivalente completo de Filmora). Tipo: release sin ofuscar, solo arm64-v8a, firmada con: ${SIGNING_KIND}. Compilado desde ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Probada solo en emulador (Android 14, GPU por software), no en un teléfono real: resultados en zaircut/docs/PRUEBAS.md y archivos de prueba en ZairCut-evidencias-emulador.zip (se añade al terminar las pruebas del emulador). Instalación: zaircut/docs/INSTALACION.md"
 
   emulator-tests:
     needs: build
