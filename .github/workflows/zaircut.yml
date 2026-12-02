@@ -6,6 +6,11 @@ on:
       - "zaircut/**"
       - ".github/workflows/zaircut.yml"
   workflow_dispatch:
+    inputs:
+      solo_capturas:
+        description: "Solo el recorrido de pantallas (sin publicar APK ni pruebas completas)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -107,7 +112,7 @@ jobs:
             zaircut/ZairCut-proyecto.zip
 
       - name: Publicar versión de pruebas
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.solo_capturas != 'true')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -161,6 +166,8 @@ jobs:
 
       - name: Pruebas instrumentadas en emulador (API 34)
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ZC_TEST_FILTER: ${{ github.event.inputs.solo_capturas == 'true' && '-Pandroid.testInstrumentationRunnerArguments.class=com.zairvek.zaircut.ScreenTour' || '' }}
         with:
           api-level: 34
           target: google_apis
@@ -177,8 +184,8 @@ jobs:
             timeout 30 adb logcat -G 16M || true
             mkdir -p build/evidence
             nohup sh -c "adb logcat -v threadtime > build/evidence/logcat_live.txt 2>&1" > /dev/null 2>&1 &
-            timeout 45m ./gradlew :app:connectedDebugAndroidTest --stacktrace || touch build/TESTS_FAILED
-            timeout 5m bash tools/permission_test.sh || touch build/TESTS_FAILED
+            timeout 45m ./gradlew :app:connectedDebugAndroidTest $ZC_TEST_FILTER --stacktrace || touch build/TESTS_FAILED
+            [ -n "$ZC_TEST_FILTER" ] || { timeout 5m bash tools/permission_test.sh || touch build/TESTS_FAILED; }
             mkdir -p build/evidence
             timeout 120 adb pull /sdcard/Download/zaircut-report.json build/evidence/ || true
             timeout 120 adb pull /sdcard/Movies/ZairCut build/evidence/movies || true
@@ -203,11 +210,12 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
+          EVID_NAME: ${{ github.event.inputs.solo_capturas == 'true' && 'ZairCut-capturas.zip' || 'ZairCut-evidencias-emulador.zip' }}
         working-directory: zaircut/build
         run: |
           [ -d evidence ] || exit 0
-          (cd evidence && zip -qr ../ZairCut-evidencias-emulador.zip . -x "logcat.txt") || true
-          gh release upload zaircut-pruebas ZairCut-evidencias-emulador.zip --clobber || echo "No se pudo subir a la release"
+          (cd evidence && zip -qr ../$EVID_NAME . -x "logcat.txt") || true
+          gh release upload zaircut-pruebas $EVID_NAME --clobber || echo "No se pudo subir a la release"
 
       - uses: actions/upload-artifact@v4
         if: always()
