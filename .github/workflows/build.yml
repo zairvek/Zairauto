@@ -3,7 +3,14 @@ name: Build APK
 on:
   push:
     branches: ["**"]
+    # ZairCut tiene su propio workflow; sus cambios no deben republicar Zairauto.
+    paths-ignore:
+      - "zaircut/**"
+      - ".github/workflows/zaircut*.yml"
   pull_request:
+    paths-ignore:
+      - "zaircut/**"
+      - ".github/workflows/zaircut*.yml"
   workflow_dispatch:
 
 permissions:
