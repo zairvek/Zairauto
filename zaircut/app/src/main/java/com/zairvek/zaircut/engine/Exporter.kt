@@ -1,5 +1,6 @@
 package com.zairvek.zaircut.engine
 
+import com.zairvek.zaircut.ui.common.Tr
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
@@ -267,7 +268,7 @@ class Exporter(private val context: Context) {
 
     /** Comprueba el archivo final: duración, tamaño y orientación. */
     private fun verify(uri: Uri, kind: ExportKind, res: ExportResult, expectedUs: Long, w: Int, h: Int): String {
-        if (kind == ExportKind.GIF || kind == ExportKind.FRAME) return "Guardado."
+        if (kind == ExportKind.GIF || kind == ExportKind.FRAME) return Tr.t("Guardado.", "Saved.")
         val r = MediaMetadataRetriever()
         return try {
             r.setDataSource(context, uri)
@@ -279,11 +280,11 @@ class Exporter(private val context: Context) {
             val durOk = kotlin.math.abs(dur - expectedUs) < 250_000
             val sizeOk = kind == ExportKind.AUDIO_ONLY || (dw == w && dh == h)
             buildString {
-                append(if (durOk) "Duración correcta" else "Duración distinta a la esperada")
-                append(" (%.2f s de %.2f s)".format(dur / 1e6, expectedUs / 1e6))
-                if (kind == ExportKind.VIDEO) append(if (sizeOk) "; tamaño ${dw}×$dh correcto" else "; tamaño ${dw}×$dh (esperado ${w}×$h)")
-                append("; códec ${res.videoMimeType ?: res.audioMimeType ?: "?"}")
+                append(if (durOk) Tr.t("Duración correcta", "Duration correct") else Tr.t("Duración distinta a la esperada", "Duration differs from expected"))
+                append(Tr.t(" (%.2f s de %.2f s)", " (%.2f s of %.2f s)").format(dur / 1e6, expectedUs / 1e6))
+                if (kind == ExportKind.VIDEO) append(if (sizeOk) Tr.t("; tamaño ${dw}×$dh correcto", "; size ${dw}×$dh correct") else Tr.t("; tamaño ${dw}×$dh (esperado ${w}×$h)", "; size ${dw}×$dh (expected ${w}×$h)"))
+                append(Tr.t("; códec ", "; codec ") + (res.videoMimeType ?: res.audioMimeType ?: "?"))
             }
-        } catch (e: Exception) { "No se pudo verificar: ${e.message}" } finally { r.release() }
+        } catch (e: Exception) { Tr.t("No se pudo verificar: ", "Could not verify: ") + e.message } finally { r.release() }
     }
 }

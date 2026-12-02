@@ -191,7 +191,7 @@ private fun SpeedPanel(vm: EditorViewModel, c: Clip) {
         LiveSlider(t("Velocidad", "Speed"), lv, -1f..2f, 0f, format = { "%.2fx".format(Math.pow(10.0, it.toDouble())) },
             hint = t("Menos de 1x es cámara lenta; más de 1x, cámara rápida.", "Below 1x is slow motion; above 1x, fast motion."),
             onLive = {}) { v -> vm.edit(Tr.t("Velocidad", "Speed")) { pr -> TimelineOps.setSpeed(pr, c.id, s.copy(rate = Math.pow(10.0, v.toDouble()).toFloat())) } }
-        Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(0.25f, 0.5f, 1f, 1.5f, 2f, 4f).forEach { r -> FilterChip(selected = s.rate == r, onClick = { vm.edit(Tr.t("Velocidad", "Speed")) { pr -> TimelineOps.setSpeed(pr, c.id, s.copy(rate = r)) } }, label = { Text("${r}x") }) }
         }
     } else {
@@ -713,7 +713,7 @@ private fun TextStylePanel(vm: EditorViewModel, c: Clip) {
     SectionTitle(t("Tipografía", "Font"))
     val userFonts = vm.container.library.fonts()
     ChoiceChips(Fonts.builtIn.map { it.id to it.nameEs } + userFonts.map { it.id to it.title }, st.fontId, { f -> set { it.copy(fontId = f) } })
-    Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(st.bold, { set { it.copy(bold = !it.bold) } }, { Text(t("Negrita", "Bold")) })
         FilterChip(st.italic, { set { it.copy(italic = !it.italic) } }, { Text(t("Cursiva", "Italic")) })
         FilterChip(st.underline, { set { it.copy(underline = !it.underline) } }, { Text(t("Subrayado", "Underline")) })
