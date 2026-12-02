@@ -42,7 +42,7 @@ class PermissionTest {
         val dev = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         var dialogs = 0
         repeat(2) {
-            dev.wait(Until.findObject(By.res(Pattern.compile("com\\.android\\.permissioncontroller:id/permission_deny.*"))), 8_000)?.let { it.click(); dialogs++ }
+            dev.wait(Until.findObject(By.res(Pattern.compile("com\\.(google\\.)?android\\.permissioncontroller:id/permission_deny.*"))), 8_000)?.let { it.click(); dialogs++ }
         }
         assertTrue("No apareció el diálogo de permisos del sistema", dialogs >= 1)
         assertEquals(PackageManager.PERMISSION_DENIED, ctx.checkSelfPermission(Manifest.permission.CAMERA))

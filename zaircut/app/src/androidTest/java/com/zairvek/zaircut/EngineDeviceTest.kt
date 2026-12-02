@@ -420,7 +420,7 @@ class EngineDeviceTest {
         val inst = InstrumentationRegistry.getInstrumentation()
         lateinit var player: androidx.media3.transformer.CompositionPlayer
         inst.runOnMainSync {
-            player = androidx.media3.transformer.CompositionPlayer.Builder(ctx).build()
+            player = androidx.media3.transformer.CompositionPlayer.Builder(ctx).setVideoGraphFactory(androidx.media3.effect.MultipleInputVideoGraph.Factory()).build()
             player.setVideoSurface(reader.surface, androidx.media3.common.util.Size(w, h))
             player.setComposition(out.composition)
             player.prepare()

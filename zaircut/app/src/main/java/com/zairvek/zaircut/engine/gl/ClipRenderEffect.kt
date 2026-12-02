@@ -94,12 +94,13 @@ class ClipRenderProgram(private val spec: ClipRenderSpec) : BaseGlShaderProgram(
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         inW = inputWidth; inH = inputHeight
-        if (program == 0) setup()
+        if (program == 0 && spec.mode != RenderMode.TRANSPARENT_FILLER) setup()
         return Size(spec.outWidth, spec.outHeight)
     }
 
     private fun setup() {
-        program = GlKit.program(Shaders.VERTEX_FULL, Shaders.clipFragment())
+        // variante con solo las funciones que usa este clip, compartida entre clips del mismo contexto
+        program = ProgramCache.acquire(Shaders.VERTEX_FULL, Shaders.clipFragment(ClipFeatures.of(spec)))
         dummyTex = GlKit.newTexture()
         GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, 1, 1, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, ByteBuffer.allocateDirect(4))
         spec.lut?.let { data ->
@@ -126,6 +127,12 @@ class ClipRenderProgram(private val spec: ClipRenderSpec) : BaseGlShaderProgram(
     private fun u(name: String): Int = loc.getOrPut(name) { GLES20.glGetUniformLocation(program, name) }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
+        if (spec.mode == RenderMode.TRANSPARENT_FILLER) {
+            // hueco de una superposición: fotograma transparente, sin programa
+            GLES20.glClearColor(0f, 0f, 0f, 0f)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+            return
+        }
         GLES20.glDisable(GLES20.GL_BLEND)
         GLES20.glUseProgram(program)
         val W = spec.outWidth.toFloat(); val H = spec.outHeight.toFloat()
@@ -371,7 +378,7 @@ class ClipRenderProgram(private val spec: ClipRenderSpec) : BaseGlShaderProgram(
 
     override fun release() {
         super.release()
-        if (program != 0) GLES20.glDeleteProgram(program)
+        if (program != 0) ProgramCache.release(program)
         GlKit.deleteTexture(lutTex); GlKit.deleteTexture(bgTex); GlKit.deleteTexture(maskTex); GlKit.deleteTexture(cutTex); GlKit.deleteTexture(dummyTex)
         program = 0
     }

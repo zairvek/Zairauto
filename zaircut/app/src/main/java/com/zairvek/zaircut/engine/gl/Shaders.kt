@@ -43,8 +43,21 @@ float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 bool isFx(float id, float k) { return abs(id - k) < 0.5; }
 """
 
-    /** Programa de clip: coloca el fotograma en el lienzo y aplica todo el procesamiento. */
-    fun clipFragment(): String = COMMON + fxDefines() + """
+    /** Funciones opcionales del shader de clip. Cada clip compila solo las que usa (ver [ClipFeatures]). */
+    val CLIP_FEATURES = listOf("F_FX", "F_TRANS", "F_MASK", "F_CHROMA", "F_LUT", "F_DETAIL", "F_REGIONS", "F_CUT", "F_FACE", "F_BG")
+
+    /** Relleno transparente de los huecos de las superposiciones. */
+    val TRANSPARENT_FRAGMENT = COMMON + """
+varying vec2 vTexCoord;
+void main() { gl_FragColor = vec4(0.0); }
+"""
+
+    /**
+     * Programa de clip: coloca el fotograma en el lienzo y aplica el procesamiento.
+     * [features] activa los bloques opcionales; sin ellos el shader es mucho más corto y compila rápido.
+     */
+    fun clipFragment(features: Set<String> = CLIP_FEATURES.toSet()): String =
+        COMMON + features.filter { it in CLIP_FEATURES || it.startsWith("USE_FX_") }.sorted().joinToString("") { "#define $it 1\n" } + fxDefines() + """
 varying vec2 vTexCoord;
 uniform sampler2D uTex;
 uniform vec2 uInSize;
@@ -120,6 +133,7 @@ uniform float uBrowLift;
 
 vec4 texAt(vec2 uvDown) { return texture2D(uTex, vec2(uvDown.x, 1.0 - uvDown.y)); }
 
+#if defined(F_TRANS) || defined(F_FX) || defined(F_FACE) || defined(F_REGIONS)
 vec4 blurAt(vec2 uv, float r) {
   if (r <= 0.0001) return texAt(uv);
   vec4 acc = texAt(uv) * 0.2;
@@ -133,7 +147,9 @@ vec4 blurAt(vec2 uv, float r) {
   }
   return acc / wsum;
 }
+#endif
 
+#ifdef F_LUT
 vec3 lut(vec3 c) {
   float n = uLutSize;
   vec3 s = clamp(c, 0.0, 1.0) * (n - 1.0);
@@ -144,7 +160,9 @@ vec3 lut(vec3 c) {
   vec2 uv1 = vec2((b1 * n + s.r + 0.5) / (n * n), (s.g + 0.5) / n);
   return mix(texture2D(uLut, uv0).rgb, texture2D(uLut, uv1).rgb, f);
 }
+#endif
 
+#if defined(F_MASK) || defined(F_FX)
 float sdHeart(vec2 p) {
   p.x = abs(p.x);
   p.y = -p.y + 0.6;
@@ -153,7 +171,9 @@ float sdHeart(vec2 p) {
   vec2 b = p - 0.5 * max(p.x + p.y, 0.0);
   return sqrt(min(dot(a, a), dot(b, b))) * sign(p.x - p.y);
 }
+#endif
 
+#ifdef F_MASK
 float sdStar(vec2 p, float r) {
   // estrella de 5 puntas (aprox. por sectores)
   float an = 3.14159265 / 5.0;
@@ -200,14 +220,21 @@ float maskAlpha(vec2 uv) {
   }
   return uMaskInvert > 0.5 ? 1.0 - a : a;
 }
+#endif
 
+#ifdef F_CHROMA
 vec2 chromaCbCr(vec3 c) { return vec2(-0.169 * c.r - 0.331 * c.g + 0.5 * c.b, 0.5 * c.r - 0.419 * c.g - 0.081 * c.b); }
+#endif
 
+#ifdef F_FX
 vec2 coordFx(vec2 uv, float id, float k, float sp) {
   vec2 c = uv - 0.5;
   float t = uTime * (0.5 + sp * 2.0);
+#if defined(USE_FX_MIRROR)
   if (isFx(id, FX_MIRROR)) { uv.x = uv.x < 0.5 ? uv.x : 1.0 - uv.x; if (k > 0.66) uv.y = uv.y < 0.5 ? uv.y : 1.0 - uv.y; }
-  else if (isFx(id, FX_KALEIDO)) {
+#endif
+#if defined(USE_FX_KALEIDO)
+  if (isFx(id, FX_KALEIDO)) {
     float seg = 3.0 + floor(k * 6.0);
     float a = atan(c.y, c.x) + t * 0.3;
     float r = length(c);
@@ -215,41 +242,71 @@ vec2 coordFx(vec2 uv, float id, float k, float sp) {
     a = abs(mod(a, s) - s * 0.5);
     uv = vec2(cos(a), sin(a)) * r + 0.5;
   }
-  else if (isFx(id, FX_FISHEYE)) { float r = length(c); uv = 0.5 + c * (1.0 + k * 1.2 * r * r) / (1.0 + k * 0.6); }
-  else if (isFx(id, FX_SWIRL)) { float r = length(c); float a = k * 4.0 * max(0.0, 0.5 - r); float cs = cos(a), sn = sin(a); uv = 0.5 + vec2(cs * c.x - sn * c.y, sn * c.x + cs * c.y); }
-  else if (isFx(id, FX_WAVE)) { uv.x += sin(uv.y * 20.0 + t * 4.0) * 0.015 * k; uv.y += cos(uv.x * 16.0 + t * 3.0) * 0.01 * k; }
-  else if (isFx(id, FX_SHAKE)) { float n = floor(t * 18.0); uv += (vec2(hash(vec2(n, 1.3)), hash(vec2(n, 7.1))) - 0.5) * 0.04 * k; }
-  else if (isFx(id, FX_ZOOM_PULSE)) { float z = 1.0 - k * 0.12 * abs(sin(t * 3.14159)); uv = 0.5 + c * z; }
-  else if (isFx(id, FX_GLITCH)) {
+#endif
+#if defined(USE_FX_FISHEYE)
+  if (isFx(id, FX_FISHEYE)) { float r = length(c); uv = 0.5 + c * (1.0 + k * 1.2 * r * r) / (1.0 + k * 0.6); }
+#endif
+#if defined(USE_FX_SWIRL)
+  if (isFx(id, FX_SWIRL)) { float r = length(c); float a = k * 4.0 * max(0.0, 0.5 - r); float cs = cos(a), sn = sin(a); uv = 0.5 + vec2(cs * c.x - sn * c.y, sn * c.x + cs * c.y); }
+#endif
+#if defined(USE_FX_WAVE)
+  if (isFx(id, FX_WAVE)) { uv.x += sin(uv.y * 20.0 + t * 4.0) * 0.015 * k; uv.y += cos(uv.x * 16.0 + t * 3.0) * 0.01 * k; }
+#endif
+#if defined(USE_FX_SHAKE)
+  if (isFx(id, FX_SHAKE)) { float n = floor(t * 18.0); uv += (vec2(hash(vec2(n, 1.3)), hash(vec2(n, 7.1))) - 0.5) * 0.04 * k; }
+#endif
+#if defined(USE_FX_ZOOM_PULSE)
+  if (isFx(id, FX_ZOOM_PULSE)) { float z = 1.0 - k * 0.12 * abs(sin(t * 3.14159)); uv = 0.5 + c * z; }
+#endif
+#if defined(USE_FX_GLITCH)
+  if (isFx(id, FX_GLITCH)) {
     float n = floor(t * 12.0);
     float band = floor(uv.y * 24.0);
     float r = hash(vec2(band, n));
     if (r > 1.0 - k * 0.35) uv.x += (hash(vec2(n, band + 3.0)) - 0.5) * 0.12 * k;
   }
+#endif
   return uv;
 }
 
 vec3 colorFx(vec3 col, vec2 uv, vec2 src, float id, float k, float sp) {
   float t = uTime * (0.5 + sp * 2.0);
+#if defined(USE_FX_VIGNETTE)
   if (isFx(id, FX_VIGNETTE)) { float v = smoothstep(0.85, 0.25, length(uv - 0.5) * 1.35); col *= mix(1.0, v, k); }
-  else if (isFx(id, FX_GRAIN)) col += (hash(uv * uInSize + fract(uTime * 7.0) * 100.0) - 0.5) * 0.25 * k;
-  else if (isFx(id, FX_GLOW)) { vec3 b = blurAt(src, 0.012).rgb; col += max(b - 0.55, 0.0) * 1.8 * k; }
-  else if (isFx(id, FX_LIGHT_LEAK)) {
+#endif
+#if defined(USE_FX_GRAIN)
+  if (isFx(id, FX_GRAIN)) { col += (hash(uv * uInSize + fract(uTime * 7.0) * 100.0) - 0.5) * 0.25 * k; }
+#endif
+#if defined(USE_FX_GLOW)
+  if (isFx(id, FX_GLOW)) { vec3 b = blurAt(src, 0.012).rgb; col += max(b - 0.55, 0.0) * 1.8 * k; }
+#endif
+#if defined(USE_FX_LIGHT_LEAK)
+  if (isFx(id, FX_LIGHT_LEAK)) {
     vec2 p = uv + vec2(sin(t * 0.7), cos(t * 0.5)) * 0.3;
     float l = smoothstep(0.9, 0.0, length(p - vec2(0.9, 0.1)));
     col += vec3(1.0, 0.55, 0.25) * l * k * 0.9 + vec3(1.0, 0.2, 0.5) * smoothstep(0.8, 0.0, length(p - vec2(0.1, 0.9))) * k * 0.5;
   }
-  else if (isFx(id, FX_FLASH)) { float f = pow(max(0.0, sin(t * 3.14159)), 12.0); col = mix(col, vec3(1.0), f * k); }
-  else if (isFx(id, FX_STROBE)) { float s = step(0.5, fract(t * 4.0)); col = mix(col, vec3(s), 0.6 * k * step(0.75, fract(t * 2.0))); }
-  else if (isFx(id, FX_RGB_SPLIT)) { float o = 0.012 * k; col = vec3(texAt(src + vec2(o, 0.0)).r, col.g, texAt(src - vec2(o, 0.0)).b); }
-  else if (isFx(id, FX_VHS)) {
+#endif
+#if defined(USE_FX_FLASH)
+  if (isFx(id, FX_FLASH)) { float f = pow(max(0.0, sin(t * 3.14159)), 12.0); col = mix(col, vec3(1.0), f * k); }
+#endif
+#if defined(USE_FX_STROBE)
+  if (isFx(id, FX_STROBE)) { float s = step(0.5, fract(t * 4.0)); col = mix(col, vec3(s), 0.6 * k * step(0.75, fract(t * 2.0))); }
+#endif
+#if defined(USE_FX_RGB_SPLIT)
+  if (isFx(id, FX_RGB_SPLIT)) { float o = 0.012 * k; col = vec3(texAt(src + vec2(o, 0.0)).r, col.g, texAt(src - vec2(o, 0.0)).b); }
+#endif
+#if defined(USE_FX_VHS)
+  if (isFx(id, FX_VHS)) {
     float o = 0.006 * k + 0.003 * sin(uTime * 2.0 + uv.y * 30.0) * k;
     col = vec3(texAt(src + vec2(o, 0.0)).r, col.g, texAt(src - vec2(o, 0.0)).b);
     col *= 0.9 + 0.1 * sin(uv.y * uOutSize.y * 1.5);
     col += (hash(uv * 300.0 + uTime) - 0.5) * 0.12 * k;
     col = mix(col, col * vec3(1.05, 0.95, 1.1), k);
   }
-  else if (isFx(id, FX_OLD_FILM)) {
+#endif
+#if defined(USE_FX_OLD_FILM)
+  if (isFx(id, FX_OLD_FILM)) {
     float l = luma(col);
     vec3 sep = vec3(l * 1.07 + 0.05, l * 0.9 + 0.03, l * 0.7);
     col = mix(col, sep, k);
@@ -258,18 +315,30 @@ vec3 colorFx(vec3 col, vec2 uv, vec2 src, float id, float k, float sp) {
     col = mix(col, vec3(0.9), sc * k * 0.6);
     col += (hash(uv * 500.0 + uTime) - 0.5) * 0.15 * k;
   }
-  else if (isFx(id, FX_SCANLINES)) col *= 1.0 - k * 0.35 * step(0.5, fract(uv.y * uOutSize.y / 3.0));
-  else if (isFx(id, FX_POSTERIZE)) { float lv = 3.0 + (1.0 - k) * 6.0; col = floor(col * lv + 0.5) / lv; }
-  else if (isFx(id, FX_SKETCH)) {
+#endif
+#if defined(USE_FX_SCANLINES)
+  if (isFx(id, FX_SCANLINES)) { col *= 1.0 - k * 0.35 * step(0.5, fract(uv.y * uOutSize.y / 3.0)); }
+#endif
+#if defined(USE_FX_POSTERIZE)
+  if (isFx(id, FX_POSTERIZE)) { float lv = 3.0 + (1.0 - k) * 6.0; col = floor(col * lv + 0.5) / lv; }
+#endif
+#if defined(USE_FX_SKETCH)
+  if (isFx(id, FX_SKETCH)) {
     vec2 px = 1.0 / uInSize;
     float gx = luma(texAt(src + vec2(px.x, 0.0)).rgb) - luma(texAt(src - vec2(px.x, 0.0)).rgb);
     float gy = luma(texAt(src + vec2(0.0, px.y)).rgb) - luma(texAt(src - vec2(0.0, px.y)).rgb);
     float e = 1.0 - clamp(length(vec2(gx, gy)) * 6.0, 0.0, 1.0);
     col = mix(col, vec3(e), k);
   }
-  else if (isFx(id, FX_DUOTONE)) { float l = luma(col); col = mix(col, mix(vec3(0.12, 0.05, 0.35), vec3(1.0, 0.55, 0.4), l), k); }
-  else if (isFx(id, FX_INVERT)) col = mix(col, 1.0 - col, k);
-  else if (isFx(id, FX_HALFTONE)) {
+#endif
+#if defined(USE_FX_DUOTONE)
+  if (isFx(id, FX_DUOTONE)) { float l = luma(col); col = mix(col, mix(vec3(0.12, 0.05, 0.35), vec3(1.0, 0.55, 0.4), l), k); }
+#endif
+#if defined(USE_FX_INVERT)
+  if (isFx(id, FX_INVERT)) { col = mix(col, 1.0 - col, k); }
+#endif
+#if defined(USE_FX_HALFTONE)
+  if (isFx(id, FX_HALFTONE)) {
     float cells = mix(120.0, 40.0, k);
     vec2 g = uv * vec2(cells * uAspect, cells);
     vec2 f = fract(g) - 0.5;
@@ -277,8 +346,12 @@ vec3 colorFx(vec3 col, vec2 uv, vec2 src, float id, float k, float sp) {
     float dot_ = step(length(f), (1.0 - l) * 0.7);
     col = mix(col, vec3(1.0 - dot_), k);
   }
-  else if (isFx(id, FX_PIXELATE)) { }
-  else if (isFx(id, FX_SNOW) || isFx(id, FX_RAIN) || isFx(id, FX_SPARKLES) || isFx(id, FX_HEARTS) || isFx(id, FX_BOKEH)) {
+#endif
+#if defined(USE_FX_PIXELATE)
+  if (isFx(id, FX_PIXELATE)) { }
+#endif
+#if defined(USE_FX_SNOW) || defined(USE_FX_RAIN) || defined(USE_FX_SPARKLES) || defined(USE_FX_HEARTS) || defined(USE_FX_BOKEH)
+  if (isFx(id, FX_SNOW) || isFx(id, FX_RAIN) || isFx(id, FX_SPARKLES) || isFx(id, FX_HEARTS) || isFx(id, FX_BOKEH)) {
     float acc = 0.0;
     vec3 tint = vec3(1.0);
     for (int layer = 0; layer < 3; layer++) {
@@ -302,12 +375,15 @@ vec3 colorFx(vec3 col, vec2 uv, vec2 src, float id, float k, float sp) {
     }
     col = mix(col, tint, clamp(acc, 0.0, 1.0) * (0.6 + 0.4 * k));
   }
+#endif
   return col;
 }
+#endif
 
 vec4 background(vec2 px) {
   if (uBgMode < 0.5) return vec4(0.0);
   if (uBgMode < 1.5) return uBgColor;
+#ifdef F_BG
   if (uBgMode < 2.5) {
     vec3 q = uFillXf * vec3(px, 1.0);
     vec2 uv = q.xy;
@@ -322,6 +398,9 @@ vec4 background(vec2 px) {
   }
   vec3 q = uBgImgXf * vec3(px, 1.0);
   return vec4(texture2D(uBgTex, clamp(q.xy, 0.0, 1.0)).rgb, 1.0);
+#else
+  return uBgColor;
+#endif
 }
 
 void main() {
@@ -329,24 +408,31 @@ void main() {
   if (uMode > 0.5 && uMode < 1.5) { gl_FragColor = vec4(0.0); return; }
   vec2 uv;
   if (uMode > 1.5) uv = px / uOutSize; else uv = (uInvXf * vec3(px, 1.0)).xy;
+#ifdef F_FX
   for (int i = 0; i < 4; i++) if (uFx[i] >= 0.0) uv = coordFx(uv, uFx[i], uFxI[i], uFxS[i]);
+#endif
   vec4 bg = background(px);
   // barrido e iris en espacio del lienzo
   vec2 cuv = px / uOutSize;
   float trMask = 1.0;
+#ifdef F_TRANS
   if (uTrWipe > 0.0) trMask *= step(uTrWipe, cuv.x);
   if (uTrWipe < 0.0) trMask *= step(cuv.x, 1.0 + uTrWipe);
   if (uTrIris < 0.999) { vec2 d = (cuv - 0.5) * vec2(uOutSize.x / uOutSize.y, 1.0); trMask *= 1.0 - smoothstep(uTrIris * 0.9, uTrIris * 0.9 + 0.01, length(d)); }
+#endif
 
   bool inside = uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0;
   if (!inside || trMask <= 0.0) {
     vec4 o = bg;
+#ifdef F_TRANS
     o.rgb = mix(o.rgb, uTrFadeColor.rgb, uTrFade * o.a);
+#endif
     gl_FragColor = o;
     return;
   }
   vec2 src = uCrop.xy + uv * (uCrop.zw - uCrop.xy);
   // retoque: deformaciones locales (ojos, rostro)
+#ifdef F_FACE
   if (uFaceOn > 0.5) {
     if (uEnlarge > 0.0) {
       for (int e = 0; e < 2; e++) {
@@ -385,17 +471,25 @@ void main() {
       }
     }
   }
+#endif
+  vec4 c;
+#if defined(F_TRANS) || defined(F_FX)
   // pixelado (efecto o transición)
   float pix = uTrPix;
-  for (int i = 0; i < 4; i++) if (isFx(uFx[i], FX_PIXELATE)) pix = max(pix, uFxI[i]);
-  if (pix > 0.001) { vec2 cells = mix(uInSize, vec2(12.0 * uAspect, 12.0), pix * 0.92); src = (floor(src * cells) + 0.5) / cells; }
-
   float fxBlur = 0.0;
+#ifdef F_FX
+  for (int i = 0; i < 4; i++) if (isFx(uFx[i], FX_PIXELATE)) pix = max(pix, uFxI[i]);
   for (int i = 0; i < 4; i++) if (isFx(uFx[i], FX_BLUR)) fxBlur = max(fxBlur, uFxI[i]);
-  vec4 c = blurAt(src, uTrBlur * 0.025 + fxBlur * 0.02);
+#endif
+  if (pix > 0.001) { vec2 cells = mix(uInSize, vec2(12.0 * uAspect, 12.0), pix * 0.92); src = (floor(src * cells) + 0.5) / cells; }
+  c = blurAt(src, uTrBlur * 0.025 + fxBlur * 0.02);
   if (uTrRgb > 0.001) { float o = 0.02 * uTrRgb; c.r = texAt(src + vec2(o, 0.0)).r; c.b = texAt(src - vec2(o, 0.0)).b; }
+#else
+  c = texAt(src);
+#endif
 
   // regiones de mosaico/desenfoque
+#ifdef F_REGIONS
   for (int r = 0; r < 2; r++) {
     vec4 R = r == 0 ? uReg0 : uReg1;
     vec3 P = r == 0 ? uRegP0 : uRegP1;
@@ -406,8 +500,10 @@ void main() {
     if (P.x < 1.5) { float cells = mix(60.0, 8.0, P.y); vec2 cs = vec2(cells * uAspect, cells) / max(R.w, 0.05); vec2 s2 = (floor(src * cs) + 0.5) / cs; c = texAt(s2); }
     else c = blurAt(src, 0.01 + P.y * 0.04);
   }
+#endif
 
   // retoque: piel, dientes, ojos
+#ifdef F_FACE
   if (uFaceOn > 0.5) {
     vec2 fd = (src - uFace.xy) / max(uFace.zw * 0.55, 0.001);
     float inFace = 1.0 - smoothstep(0.8, 1.1, length(fd));
@@ -432,9 +528,11 @@ void main() {
       }
     }
   }
+#endif
 
   float a = c.a;
   // chroma key
+#ifdef F_CHROMA
   if (uChromaOn > 0.5) {
     float d = distance(chromaCbCr(c.rgb), chromaCbCr(uKey));
     float lo = uChromaStrength * 0.35;
@@ -443,8 +541,12 @@ void main() {
     float l = luma(c.rgb);
     c.rgb = mix(c.rgb, vec3(l), (1.0 - ka * 0.6) * uChromaSpill * (1.0 - smoothstep(lo, lo + 0.3, d)));
   }
+#endif
   // color
+#ifdef F_LUT
   if (uLutOn > 0.5) c.rgb = mix(c.rgb, lut(c.rgb), uLutMix);
+#endif
+#ifdef F_DETAIL
   if (uSharpen > 0.0) {
     vec2 o = 1.0 / uInSize;
     vec3 n = (texAt(src + vec2(o.x, 0.0)).rgb + texAt(src - vec2(o.x, 0.0)).rgb + texAt(src + vec2(0.0, o.y)).rgb + texAt(src - vec2(0.0, o.y)).rgb) * 0.25;
@@ -452,15 +554,25 @@ void main() {
   }
   if (uVignette != 0.0) { float v = smoothstep(0.85, 0.2, length(uv - 0.5) * 1.35); c.rgb *= mix(1.0, v, clamp(uVignette, 0.0, 1.0)); }
   if (uGrain > 0.0) c.rgb += (hash(src * uInSize + fract(uTime * 7.0) * 100.0) - 0.5) * 0.2 * uGrain;
+#endif
+#ifdef F_FX
   for (int i = 0; i < 4; i++) if (uFx[i] >= 0.0) c.rgb = colorFx(c.rgb, uv, src, uFx[i], uFxI[i], uFxS[i]);
+#endif
   c.rgb = clamp(c.rgb, 0.0, 1.0);
 
   // alfa: opacidad, máscara, segmentación, transición
-  a *= uOpacity * maskAlpha(uv) * trMask;
+  a *= uOpacity * trMask;
+#ifdef F_MASK
+  a *= maskAlpha(uv);
+#endif
+#ifdef F_CUT
   if (uCutOn > 0.5) { float m = texture2D(uCutTex, src).r; a *= uCutInvert > 0.5 ? 1.0 - m : m; }
+#endif
   float oa = a + bg.a * (1.0 - a);
   vec3 orgb = oa > 0.0001 ? (c.rgb * a + bg.rgb * bg.a * (1.0 - a)) / oa : vec3(0.0);
+#ifdef F_TRANS
   orgb = mix(orgb, uTrFadeColor.rgb, uTrFade);
+#endif
   gl_FragColor = vec4(orgb, oa);
 }
 """

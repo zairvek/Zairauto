@@ -169,6 +169,8 @@ class Exporter(private val context: Context) {
                     .setAudioMimeType(MimeTypes.AUDIO_AAC)
                     .setEncoderFactory(enc)
                     .setPortraitEncodingEnabled(!req.stableMode)
+                    // margen para dispositivos lentos: compilar shaders y preparar capas puede tardar varios segundos
+                    .setMaxDelayBetweenMuxerSamplesMs(60_000)
                     .addListener(object : Transformer.Listener {
                         override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                             poll?.let { handler.removeCallbacks(it) }

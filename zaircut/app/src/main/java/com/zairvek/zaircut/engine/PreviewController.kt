@@ -41,7 +41,8 @@ class PreviewController(private val context: Context, private val scope: Corouti
 
     private fun ensurePlayer(): CompositionPlayer {
         player?.let { return it }
-        val p = CompositionPlayer.Builder(context).build()
+        // Por defecto CompositionPlayer usa un grafo de una sola entrada y falla con varias capas de video.
+        val p = CompositionPlayer.Builder(context).setVideoGraphFactory(androidx.media3.effect.MultipleInputVideoGraph.Factory()).build()
         p.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { _playing.value = isPlaying; if (isPlaying) startTicker() }
             override fun onPlayerError(error: PlaybackException) { _error.value = "Error de vista previa: ${error.errorCodeName} ${error.message ?: ""}" }
