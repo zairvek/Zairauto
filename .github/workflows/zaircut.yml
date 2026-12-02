@@ -1,0 +1,111 @@
+name: ZairCut
+
+on:
+  push:
+    paths:
+      - "zaircut/**"
+      - ".github/workflows/zaircut.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: zaircut-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: zaircut
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Versiones disponibles de ML Kit (diagnóstico)
+        run: |
+          M=https://dl.google.com/dl/android/maven2
+          for a in com/google/mlkit/segmentation-selfie com/google/mlkit/face-detection com/google/mlkit/translate com/google/android/gms/play-services-mlkit-subject-segmentation; do
+            echo "$a: $(curl -s $M/$a/maven-metadata.xml | grep -oE '<version>[^<]+' | sed 's/<version>//' | tail -4 | tr '\n' ' ')"
+          done
+
+      # Clave de firma de pruebas estable entre compilaciones (caché de Actions, no se sube al repo).
+      # Si se define el secreto ZAIRCUT_KEYSTORE_B64 se usa esa clave en su lugar.
+      - name: Restaurar clave de pruebas
+        uses: actions/cache@v4
+        with:
+          path: ~/.zaircut-keystore
+          key: zaircut-test-keystore-v1
+
+      - name: Preparar firma
+        env:
+          KS_B64: ${{ secrets.ZAIRCUT_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ZAIRCUT_KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p ~/.zaircut-keystore
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > ~/.zaircut-keystore/release.jks
+            echo "ZAIRCUT_KEYSTORE=$HOME/.zaircut-keystore/release.jks" >> $GITHUB_ENV
+            echo "ZAIRCUT_KEYSTORE_PASSWORD=$KS_PASS" >> $GITHUB_ENV
+            echo "ZAIRCUT_KEY_ALIAS=zaircut" >> $GITHUB_ENV
+            echo "SIGNING_KIND=clave propia (secreto del repositorio)" >> $GITHUB_ENV
+          else
+            if [ ! -f ~/.zaircut-keystore/test.jks ]; then
+              keytool -genkeypair -v -keystore ~/.zaircut-keystore/test.jks -alias zaircut-test \
+                -keyalg RSA -keysize 2048 -validity 3650 -storepass zaircut-test -keypass zaircut-test \
+                -dname "CN=ZairCut Test, O=ZairCut, C=ES"
+            fi
+            echo "ZAIRCUT_KEYSTORE=$HOME/.zaircut-keystore/test.jks" >> $GITHUB_ENV
+            echo "ZAIRCUT_KEYSTORE_PASSWORD=zaircut-test" >> $GITHUB_ENV
+            echo "ZAIRCUT_KEY_ALIAS=zaircut-test" >> $GITHUB_ENV
+            echo "SIGNING_KIND=clave de pruebas generada en CI" >> $GITHUB_ENV
+          fi
+
+      - name: Pruebas del núcleo
+        run: ./gradlew :core:test --stacktrace
+
+      - name: Compilar APK
+        run: ./gradlew :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest --stacktrace
+
+      - name: Verificar APK
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          for f in app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/debug/app-debug.apk; do
+            echo "== $f ($(du -h $f | cut -f1))"
+            $BT/apksigner verify --print-certs $f | head -4
+            $BT/aapt2 dump badging $f | grep -E "package:|sdkVersion|targetSdk|native-code" 
+          done
+
+      - name: Empaquetar proyecto
+        run: |
+          cd ..
+          git archive --format=zip -o zaircut/ZairCut-proyecto.zip HEAD zaircut .github/workflows/zaircut.yml
+          cp zaircut/app/build/outputs/apk/release/app-release.apk zaircut/ZairCut.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zaircut-apk
+          path: |
+            zaircut/ZairCut.apk
+            zaircut/app/build/outputs/apk/debug/app-debug.apk
+            zaircut/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            zaircut/ZairCut-proyecto.zip
+
+      - name: Publicar versión de pruebas
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete zaircut-pruebas --yes --cleanup-tag || true
+          gh release create zaircut-pruebas ZairCut.apk ZairCut-proyecto.zip \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "ZairCut (compilación de pruebas)" \
+            --notes "APK de **pruebas** (no es una versión estable). Tipo: release sin ofuscar, firmada con: ${SIGNING_KIND}. Compilado desde ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Instrucciones: zaircut/docs/INSTALACION.md"
