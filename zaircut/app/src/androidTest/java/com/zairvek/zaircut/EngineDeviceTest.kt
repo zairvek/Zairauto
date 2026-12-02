@@ -109,6 +109,8 @@ class EngineDeviceTest {
     private fun export(p: Project, req: ExportRequest): ExportState.Done {
         androidx.media3.effect.DebugTraceUtil.reset()
         val st = runBlocking { Exporter(ctx).export(p, req) { } }
+        // el rastreo completo de Media3 no cabe en logcat ni en el resumen de CI: se guarda entero en el informe
+        if (st is ExportState.Failed) { report.put("fallo_" + req.fileName, st.message + "\n" + st.detail); saveReport() }
         assertTrue("La exportación falló: $st", st is ExportState.Done)
         return st as ExportState.Done
     }
