@@ -38,7 +38,18 @@ class UiFlowTest {
 
     private fun log(m: String) = android.util.Log.i("zaircut-test", m)
 
+
+    /** Cierra avisos del sistema del emulador («… isn't responding») que tapan la app. */
+    private fun dismissSystemDialogs() {
+        repeat(3) {
+            if (dev.currentPackageName != "android") return
+            runCatching { dev.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("(?i)wait|esperar")))?.click() }
+            Thread.sleep(1000)
+        }
+    }
+
     private fun shot(name: String) {
+        dismissSystemDialogs()
         runCatching { rule.waitForIdle() }
         Thread.sleep(1000)
         val bmp: Bitmap = inst.uiAutomation.takeScreenshot() ?: return
@@ -74,6 +85,7 @@ class UiFlowTest {
         // 1) inicio → «Nuevo proyecto» abre el selector de fotos del sistema
         assertTrue("No aparece el inicio", waitFor(20_000, "Nuevo proyecto", "New project"))
         shot("20_inicio")
+        dismissSystemDialogs()
         click("Nuevo proyecto", "New project")
         val thumbs = dev.wait(Until.findObjects(By.res(Pattern.compile(".*:id/icon_thumbnail"))), 15_000)
             ?: dev.wait(Until.findObjects(By.descContains("ideo")), 5_000)
@@ -93,6 +105,7 @@ class UiFlowTest {
         shot("23_editor_tras_importar")
 
         // 3) «Editar» selecciona el clip del cursor y muestra sus herramientas
+        dismissSystemDialogs()
         click("Editar", "Edit")
         assertTrue("No aparecen las herramientas del clip", waitFor(5_000, "Dividir", "Split"))
         shot("24_clip_seleccionado")

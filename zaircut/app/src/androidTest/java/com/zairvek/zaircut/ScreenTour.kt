@@ -40,7 +40,18 @@ class ScreenTour {
     private val ctx = inst.targetContext
     private val dev = UiDevice.getInstance(inst)
 
+
+    /** Cierra avisos del sistema del emulador («… isn't responding») que tapan la app. */
+    private fun dismissSystemDialogs() {
+        repeat(3) {
+            if (dev.currentPackageName != "android") return
+            runCatching { dev.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("(?i)wait|esperar")))?.click() }
+            Thread.sleep(1000)
+        }
+    }
+
     private fun shot(name: String) {
+        dismissSystemDialogs()
         runCatching { rule.waitForIdle() }
         Thread.sleep(1200)
         val bmp: Bitmap = inst.uiAutomation.takeScreenshot() ?: return

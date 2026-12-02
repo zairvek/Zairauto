@@ -210,10 +210,15 @@ fun EditorScreen(projectId: String, preferAutosave: Boolean) {
                     }
                 }
             }
+            // la línea de tiempo ocupa lo que necesitan sus pistas (150–300 dp); la vista previa, el resto
+            val tlRows = timelineRows(p)
+            val tlContent = 26 + 12 + tlRows.sumOf { (when (it.type) { TrackType.MAIN -> 64; TrackType.OVERLAY -> 50; TrackType.AUDIO -> 44; else -> 36 } + 4).toInt() }
+            val tlHeight = tlContent.coerceIn(150, 300).dp
+            val panelHeight = (maxHeight * 0.46f).coerceAtLeast(260.dp)
             val bottom: @Composable (Modifier) -> Unit = { m ->
                 Column(m) {
                     if (panel != null) {
-                        PanelHost(vm, panel!!, Modifier.weight(1f))
+                        PanelHost(vm, panel!!, if (landscape) Modifier.weight(1f) else Modifier.height(panelHeight))
                     } else {
                         Timeline(p, position, selection, vm.resolver, vm.container.thumbnails, vm.container.waveforms, TimelineCallbacks(
                             seek = { us, scrub -> vm.seek(us, scrub) },
@@ -224,7 +229,7 @@ fun EditorScreen(projectId: String, preferAutosave: Boolean) {
                             transitionTap = { id -> vm.selection.value = id; vm.panel.value = "transition" },
                             addMedia = { vm.selection.value = null; tool("add_main") },
                             toggleTrack = { id, what -> vm.edit(Tr.t("Pista", "Track")) { pr -> val tr = pr.track(id)!!; if (what == "hide") TimelineOps.setTrackFlags(pr, id, hidden = !tr.hidden) else TimelineOps.setTrackFlags(pr, id, muted = !tr.muted) } },
-                        ), Modifier.weight(1f))
+                        ), if (landscape) Modifier.weight(1f) else Modifier.height(tlHeight))
                         val sel = vm.selectedClip
                         EditorToolbar(sel?.second?.kind, sel?.first?.type == TrackType.MAIN, onTool = tool,
                             onEdit = {
@@ -248,9 +253,9 @@ fun EditorScreen(projectId: String, preferAutosave: Boolean) {
             } else {
                 Column(Modifier.fillMaxSize()) {
                     top()
-                    previewArea(Modifier.weight(if (fullscreen) 1f else 0.9f))
+                    previewArea(Modifier.weight(1f))
                     transport()
-                    if (!fullscreen) bottom(Modifier.weight(1f))
+                    if (!fullscreen) bottom(Modifier)
                 }
             }
 
