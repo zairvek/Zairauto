@@ -63,9 +63,16 @@ class ScreenTour {
         android.util.Log.i("zaircut-test", "captura $name")
     }
 
-    private fun clickText(vararg t: String): Boolean = runCatching {
-        rule.onAllNodes(t.map { hasText(it) }.reduce { a, b -> a or b }).onFirst().performClick(); true
-    }.getOrDefault(false)
+    private fun clickText(vararg t: String): Boolean {
+        repeat(3) {
+            dismissSystemDialogs()
+            val ok = runCatching { rule.onAllNodes(t.map { hasText(it) }.reduce { a, b -> a or b }).onFirst().performClick() }.isSuccess
+            if (ok) return true
+            Thread.sleep(800)
+        }
+        android.util.Log.i("zaircut-test", "No se pudo tocar ${t.first()}")
+        return false
+    }
 
     private fun sample(): String {
         val dir = File(ctx.cacheDir, "tour").apply { mkdirs() }
