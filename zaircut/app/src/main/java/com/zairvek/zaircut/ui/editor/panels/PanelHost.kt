@@ -40,7 +40,7 @@ fun PanelHost(vm: EditorViewModel, id: String, modifier: Modifier = Modifier) {
                 Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 androidx.compose.material3.Button(onClick = { vm.panel.value = null }, shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)) {
-                    Icon(Icons.Filled.Check, null); Text(" " + t("Listo", "Done"))
+                    Icon(Icons.Filled.Check, null); androidx.compose.foundation.layout.Spacer(Modifier.padding(start = 4.dp)); Text(t("Listo", "Done"))
                 }
             }
             def?.let { Hint(if (lang == "en") it.descEn else it.descEs) }

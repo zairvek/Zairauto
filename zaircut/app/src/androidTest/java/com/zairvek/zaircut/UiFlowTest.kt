@@ -102,8 +102,9 @@ class UiFlowTest {
         log("Elementos de video en el selector: ${videos.size}; paquete: ${dev.currentPackageName}; descripciones: ${dev.findObjects(By.res(Pattern.compile(".*:id/icon_thumbnail"))).take(4).map { it.contentDescription }}")
         shot("21_selector_de_fotos")
         assertTrue("El selector de fotos no muestra los videos", videos.size >= 2)
-        runCatching { videos[0].click() }; Thread.sleep(700)
-        runCatching { dev.findObjects(By.desc(Pattern.compile("(?i).*v[ií]deo.*")))[1].click() }; Thread.sleep(700)
+        // tocar por coordenadas: la lista se redibuja al elegir y los objetos anteriores caducan
+        val spots = videos.take(2).map { it.visibleBounds }
+        for (b in spots) { dev.click(b.centerX(), b.centerY()); Thread.sleep(900) }
         shot("22_selector_dos_elegidos")
         val add = dev.findObject(By.res(Pattern.compile(".*:id/button_add"))) ?: dev.findObject(By.text(Pattern.compile("(?i)(add|añadir).*")))
         assertTrue("No aparece el botón Añadir del selector", add != null)
