@@ -35,7 +35,7 @@ Ninguna función se ha probado todavía en un Galaxy S24 Ultra real: todas las p
 | Herramientas de IA | GM ai-* | A+i | Pestaña IA con estado local/nube por módulo | Local/Red | Varios | Según proveedor | 🟡 | Ver módulos y su estado de configuración |
 | Ajustes | — | NV | Idioma, tema, texto grande, calidad de vista previa, autoguardado, exportación por defecto | Local | — | — | 🟡 | Cambiar a inglés y tema claro sin reiniciar |
 | Cuenta y nube | GM backup-to-cloud | A+i | Sin cuenta obligatoria; copia en WebDAV propio y paquetes `.zcpkg` | Red opcional | Servidor del usuario | — | 🟡 | Subir y restaurar un paquete en Nextcloud |
-| Editor con vista previa, transporte, línea de tiempo y herramientas contextuales | GM basic-editing | A+i | `EditorScreen`: vista previa CompositionPlayer, transporte con paso de fotograma, línea de tiempo multipista, barra de herramientas según el tipo de elemento | Local | — | — | 🟡 | Seleccionar texto → herramientas de texto |
+| Editor con vista previa, transporte, línea de tiempo y herramientas contextuales | GM basic-editing | A+i | `EditorScreen`: vista previa CompositionPlayer, transporte con paso de fotograma, línea de tiempo multipista, barra de herramientas según el tipo de elemento | Local | — | — | 🟡 interfaz sin prueba automática; motor de vista previa ✅ (`l_`, `n_`, `o_`) | Seleccionar texto → herramientas de texto |
 | Botones con nombre, texto grande | — | Propia | `ToolButton` icono+nombre, área ≥ 68 dp, opción "Texto grande" | Local | — | — | 🟡 | Revisión visual en el S24 |
 | Paneles sin tapar el video | — | Propia | Los paneles ocupan la parte inferior; la vista previa sigue visible | Local | — | — | 🟡 | Ajustar brillo viendo el video |
 | Búsqueda de herramientas con explicaciones | — | Propia | Lupa del editor: busca en ES/EN, muestra descripción y requisito de selección | Local | — | — | 🟡 | Buscar "máscara" |
@@ -113,13 +113,13 @@ Ninguna función se ha probado todavía en un Galaxy S24 Ultra real: todas las p
 
 | Función | Fuente | Plat. | Implementación | Estado | Prueba |
 |---|---|---|---|---|---|
-| Velocidad uniforme, cámara lenta y rápida | GM speed-up-video | A+i | 0,1×–100× con conservación de tono opcional | ✅ | `m_fullWorkflow…` (2×) |
+| Velocidad uniforme, cámara lenta y rápida | GM speed-up-video | A+i | 0,1×–100× con conservación de tono opcional (`EditedMediaItem.setSpeed`) | ✅ | `m_fullWorkflow…` (2×) |
 | Curvas de velocidad y preajustes | GM speed-up-video ("Curve" con 5 preajustes) | A+i | 7 preajustes propios + editor de puntos | ✅ | `m_fullWorkflow…` (curva 0,5×→2×), `speedCurveDurationMatchesSteps` |
 | Puntos de curva editables | GM speed-up-video | A+i | Tocar añade, arrastrar mueve, mantener borra | 🟡 | — |
 | Keyframes de posición, escala, rotación, opacidad | GM add-keyframe | A+i | Más color, máscara, intensidad de efectos y volumen | ✅ | `k_keyframeTimestamps` |
 | Interpolación configurable | — | NV | Lineal, suave, entrada/salida, mantener, rebote, elástica, retroceso | 🧪 | `keyframeInterpolation` |
 | Animaciones de entrada, salida y continuidad | GM (text, stickers) | A+i | 12 de entrada, 9 de salida, 7 continuas | 🧪 | `animationsAffectOpacity` |
-| Animación igual en vista previa y exportación | — | Propia | Misma composición y shaders | ✅ (exportación) | `k_keyframeTimestamps` |
+| Animación igual en vista previa y exportación | — | Propia | Misma composición y shaders; búsquedas preparando la composición en la posición (`seekTo` de Media3 no dibuja en las pruebas) | ✅ | `k_keyframeTimestamps` (exportación), `l_previewMatchesExport` (vista previa: fotogramas con su tiempo exacto), `o_previewSeekDiagnostics` (búsquedas) |
 
 ## 7. Color y retoque
 
@@ -162,7 +162,7 @@ Ninguna función se ha probado todavía en un Galaxy S24 Ultra real: todas las p
 | Dividir, recortar, mover, duplicar, eliminar, silenciar, volumen | GM adjust-clip-volume | A+i | — | Local | 🧪 | Invariantes |
 | Entradas y salidas graduales | GM adjust-clip-volume | A+i | — | Local | ✅ | `m_fullWorkflow…` (fundidos de música) |
 | Mezcla multipista | — | NV | Mezclador de Media3 | Local | ✅ | `m_fullWorkflow…` (audio presente) |
-| Estirar conservando el tono | — | NV | Sonic | Local | ✅ | Velocidad 2× en flujo completo |
+| Estirar conservando el tono | — | NV | `EditedMediaItem.setSpeed` con `SpeedParameters(…, conservarTono)` de Media3 1.11 | Local | ✅ ejecución (tono no medido) | Velocidad 2× en flujo completo |
 | Detectar pulsos, marcadores corregibles | GM ai-beats | A+i | Pulso, compás, batería, melodía, picos; añadir/quitar | Local | ✅ | `c_reverseDenoiseBeats` (120 BPM), `beatDetectorFindsTempo` |
 | Reducir ruido | support how-to-use-ai-denoise-in-mobile | A+i | Puerta espectral | Local | ✅ | `c_…`, `noiseReductionImprovesSnr` |
 | Cambiar la voz y efectos | GM record-voice-over | A+i | 10 preajustes + tono libre | Local | 🟡 | — |

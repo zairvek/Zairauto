@@ -79,9 +79,20 @@ En el emulador la exportación tarda unos 70 s.
 | El emulador se caía en exportaciones con video | Decodificador del anfitrión del emulador | Desactivado en el emulador (no afecta a teléfonos) |
 | GIF más corto de lo debido (1,86 s en vez de 2 s) | Retardos truncados a centésimas | Redondeo sobre el tiempo acumulado |
 
-## Vista previa en pausa
+## Mover la vista previa (búsquedas)
 
-En el emulador, `seekTo` con el reproductor en pausa no dibuja ningún fotograma, tampoco con Media3 sola y sin el motor de ZairCut (composición de imágenes, una o dos capas), y después la reproducción no avanza. Para no depender de eso, el editor prepara la composición en la nueva posición cuando está en pausa (`PreviewController.restartAt`); al arrastrar, agrupa los movimientos cada 120 ms. La comprobación de esta solución con imágenes y con video está en `o_previewSeekDiagnostics` (resultado en la sección siguiente cuando termine la ronda).
+`o_previewSeekDiagnostics` mide tres formas de llevar la vista previa a otro instante, con Media3 sola (sin código de ZairCut) y con el motor de ZairCut, con imágenes y con video. Fotogramas que llegan a la superficie:
+
+| Composición | `seekTo` en pausa | Preparar en la posición | Reproducir después | `seekTo` reproduciendo |
+|---|---|---|---|---|
+| Media3 sola, 2 capas de imagen | 0 | 1 | 44, llega al final | 0, se detiene |
+| Media3 sola, 1 video | 0 | 1 | 52, llega al final | 0, se detiene |
+| ZairCut, 2 capas de imagen | 0 | 1 | 44, llega al final | 0, se detiene |
+| ZairCut, video + capa | 0 | 1 | 46, llega al final | 1, se detiene |
+
+En este emulador, `CompositionPlayer.seekTo` de Media3 1.11.1 no muestra fotogramas tras la búsqueda y deja la reproducción detenida, con o sin ZairCut. Preparar la composición en la posición nueva sí muestra el fotograma y permite reproducir hasta el final. El editor hace eso en todas las búsquedas (`PreviewController.restartAt`): en pausa, al arrastrar (agrupando movimientos cada 120 ms) y durante la reproducción, que se reanuda.
+
+Pendiente de comprobar en el teléfono: si `seekTo` funciona allí y cuánto tarda cada preparación en proyectos grandes (no se ha medido).
 
 ## Permisos
 
