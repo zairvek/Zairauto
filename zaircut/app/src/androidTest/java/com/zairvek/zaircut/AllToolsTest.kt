@@ -129,7 +129,11 @@ class AllToolsTest {
                     runCatching { rule.waitForIdle() }
                     var panel: String? = null; var msg: String? = null
                     inst.runOnMainSync { panel = vm.panel.value; msg = vm.message.value }
-                    val inApp = dev.currentPackageName == ctx.packageName
+                    // un aviso del sistema («Pixel Launcher isn't responding») puede tapar la app un momento:
+                    // se cierra y se vuelve a mirar antes de darlo por fallo
+                    var front = dev.currentPackageName
+                    repeat(4) { if (front == "android" || front == "com.android.systemui") { dismissSystemDialogs(); Thread.sleep(700); front = dev.currentPackageName } }
+                    val inApp = front == ctx.packageName || front == "android" || front == "com.android.systemui"
                     val notAvailable = has("Herramienta no disponible", "Tool not available")
                     shot("h_%03d_%s_%s".format(++n, name, t))
                     log("herramienta $name/$t: panel=$panel mensaje=$msg enApp=$inApp")

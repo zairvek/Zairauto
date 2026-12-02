@@ -208,6 +208,9 @@ jobs:
             timeout 60 adb shell mkdir -p /data/local/tmp/zc
             timeout 300 adb push build/testmedia/. /data/local/tmp/zc/
             timeout 30 adb logcat -G 16M || true
+            # el lanzador del emulador se queda sin responder a menudo y su aviso tapa la app durante las pruebas;
+            # se ocultan los avisos de error del sistema (un cierre de ZairCut sigue haciendo fallar la prueba)
+            timeout 30 adb shell settings put global hide_error_dialogs 1 || true
             mkdir -p build/evidence
             nohup sh -c "adb logcat -v threadtime > build/evidence/logcat_live.txt 2>&1" > /dev/null 2>&1 &
             timeout 45m ./gradlew :app:connectedDebugAndroidTest $ZC_TEST_FILTER --stacktrace || touch build/TESTS_FAILED
