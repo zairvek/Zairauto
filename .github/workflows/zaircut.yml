@@ -150,6 +150,15 @@ jobs:
           ffmpeg -v error -y -i voice_es.wav -f lavfi -i anoisesrc=color=pink:amplitude=0.05:sample_rate=22050 -filter_complex amix=inputs=2:duration=first noisy.wav
           for f in *; do echo "$f: $(ffprobe -v error -show_entries format=duration -of csv=p=0 $f) s"; done
 
+      - name: Compilar APK de prueba (con reintentos ante fallos de red)
+        working-directory: zaircut
+        run: |
+          for i in 1 2 3; do
+            ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-parallel && exit 0
+            echo "Intento $i fallido; reintento en 30 s"; sleep 30
+          done
+          exit 1
+
       - name: Pruebas instrumentadas en emulador (API 34)
         uses: reactivecircus/android-emulator-runner@v2
         with:
