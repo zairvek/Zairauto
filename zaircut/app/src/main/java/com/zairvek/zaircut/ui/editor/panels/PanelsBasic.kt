@@ -676,6 +676,8 @@ fun rememberPlayheadFrame(vm: EditorViewModel, clip: Clip?): Pair<String, androi
     return st.value
 }
 
+private val filterThumbCache = android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(160)
+
 /** Aplica la función de color de un filtro a cada píxel de una miniatura. */
 private fun filtered(base: android.graphics.Bitmap, fn: (FloatArray) -> Unit): android.graphics.Bitmap {
     val w = base.width; val h = base.height
@@ -694,8 +696,13 @@ private fun filtered(base: android.graphics.Bitmap, fn: (FloatArray) -> Unit): a
 private fun FilterTile(name: String, selected: Boolean, fn: ((FloatArray) -> Unit)?, base: Pair<String, android.graphics.Bitmap>? = null, onLong: () -> Unit = {}, onClick: () -> Unit) {
     // miniatura: el fotograma del cursor pasado por el filtro; sin fotograma, colores de prueba
     val img by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, base?.first, fn) {
-        val b = base?.second ?: return@produceState
-        value = withContext(Dispatchers.Default) { (if (fn != null) filtered(b, fn) else b).asImageBitmap() }
+        val (bk, b) = base ?: return@produceState
+        val k = "$bk|$name"
+        value = filterThumbCache.get(k) ?: withContext(Dispatchers.Default) {
+            // 72 px bastan para un botón de 64 dp y se calculan mucho antes que el fotograma completo
+            val small = android.graphics.Bitmap.createScaledBitmap(b, 72, 72, true)
+            (if (fn != null) filtered(small, fn) else small).asImageBitmap()
+        }.also { filterThumbCache.put(k, it) }
     }
     val swatch = remember(fn) {
         listOf(floatArrayOf(0.85f, 0.65f, 0.5f), floatArrayOf(0.3f, 0.55f, 0.85f), floatArrayOf(0.35f, 0.7f, 0.35f), floatArrayOf(0.2f, 0.2f, 0.25f)).map { c -> val x = c.copyOf(); fn?.invoke(x); Color(x[0].coerceIn(0f, 1f), x[1].coerceIn(0f, 1f), x[2].coerceIn(0f, 1f)) }

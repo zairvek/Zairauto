@@ -403,7 +403,7 @@ private fun PreviewSurface(vm: EditorViewModel, p: Project, selection: String?, 
                     val w = size.width.toFloat(); val h = size.height.toFloat()
                     val (s0, fw0, fh0) = geo
                     val center = Offset(s0.x * w, s0.y * h)
-                    val handle = center + rotateBy(Offset(fw0 * s0.scale * w / 2, fh0 * s0.scale * h / 2), s0.rotation)
+                    val handle = handlePos(center, Offset(fw0 * s0.scale * w / 2, fh0 * s0.scale * h / 2), s0.rotation, w, h, 16.dp.toPx())
                     var changed = false
                     if ((down.position - handle).getDistance() < 36.dp.toPx()) {
                         // asa blanca: arrastrarla escala y gira el elemento alrededor de su centro
@@ -444,12 +444,13 @@ private fun PreviewSurface(vm: EditorViewModel, p: Project, selection: String?, 
                 val bw = fw * st.scale * w; val bh = fh * st.scale * h
                 rotate(st.rotation, Offset(cx, cy)) {
                     drawRect(Color.White, Offset(cx - bw / 2, cy - bh / 2), androidx.compose.ui.geometry.Size(bw, bh), style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f))))
-                    // asa de escalar y girar: círculo con borde para que se vea sobre fondos claros
-                    val hc = Offset(cx + bw / 2, cy + bh / 2)
-                    drawCircle(Color.Black.copy(alpha = 0.45f), 13.dp.toPx(), hc)
-                    drawCircle(if (kfMode) Color(0xFFFFD400) else Color.White, 11.dp.toPx(), hc)
-                    drawArc(Color.Black, 200f, 230f, false, Offset(hc.x - 5.dp.toPx(), hc.y - 5.dp.toPx()), androidx.compose.ui.geometry.Size(10.dp.toPx(), 10.dp.toPx()), style = Stroke(1.8.dp.toPx()))
                 }
+                // asa de escalar y girar: en la esquina del recuadro, pero siempre dentro de la vista previa para
+                // poder agarrarla aunque el elemento ocupe todo el ancho
+                val hc = handlePos(Offset(cx, cy), Offset(bw / 2, bh / 2), st.rotation, w, h, 16.dp.toPx())
+                drawCircle(Color.Black.copy(alpha = 0.45f), 13.dp.toPx(), hc)
+                drawCircle(if (kfMode) Color(0xFFFFD400) else Color.White, 11.dp.toPx(), hc)
+                drawArc(Color.Black, 200f, 230f, false, Offset(hc.x - 5.dp.toPx(), hc.y - 5.dp.toPx()), androidx.compose.ui.geometry.Size(10.dp.toPx(), 10.dp.toPx()), style = Stroke(1.8.dp.toPx()))
             }
         }
     }
@@ -463,6 +464,12 @@ fun hiddenTools(c: Clip?): Set<String> {
     // emojis e imágenes conservan sus colores
     if (c.kind == ClipKind.STICKER && (sid.startsWith("emoji:") || sid.startsWith("media:") || c.sticker?.mediaId != null)) out += "sticker_color"
     return out
+}
+
+/** Posición del asa: esquina inferior derecha del recuadro girado, limitada al interior de la vista previa. */
+fun handlePos(center: Offset, half: Offset, deg: Float, w: Float, h: Float, margin: Float): Offset {
+    val p = center + rotateBy(half, deg)
+    return Offset(p.x.coerceIn(margin, (w - margin).coerceAtLeast(margin)), p.y.coerceIn(margin, (h - margin).coerceAtLeast(margin)))
 }
 
 /** Gira un vector [deg] grados en el sentido de las agujas del reloj (coordenadas de pantalla, y hacia abajo). */

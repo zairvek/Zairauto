@@ -43,8 +43,8 @@ Cada ronda publica en la release `zaircut-pruebas` el archivo **`ZairCut-evidenc
 | `UiSmokeTest` | Abrir la app, crear un proyecto vacío, enviar la app a segundo plano y volver | OK |
 | `UiFlowTest` | Flujo real con el dedo (ver «Flujo de la interfaz») | OK (72 s) |
 | `ScreenTour` | Recorre las pantallas principales y guarda capturas | OK (59 s) |
-| `p_userLikeProject` | Proyecto como el del usuario que falló en su teléfono (ver «Proyecto del usuario») | Pendiente de la ronda en curso (en la 46918952048: OK) |
-| `AllToolsTest` | Abre cada herramienta del editor con cada tipo de elemento seleccionado (ver «Todas las herramientas») | Pendiente de la ronda en curso |
+| `p_userLikeProject` | Proyecto como el del usuario que falló en su teléfono (ver «Proyecto del usuario») | OK (rondas 46918952048 y 46922725987) |
+| `AllToolsTest` | Abre cada herramienta del editor con cada tipo de elemento seleccionado (ver «Todas las herramientas») | OK: 139 herramientas en 273 s (ronda 46922725987) |
 | `PermissionTest` (aparte, sin permisos concedidos) | Abrir la cámara, denegar cámara y micrófono, ver el aviso y seguir editando | Ver «Permisos» |
 
 ### Flujo completo (`m_fullWorkflowSaveReopenExport`)
@@ -115,7 +115,7 @@ Resultado en el emulador (ronda 46918952048): sin errores, la vista previa pasa 
 
 Crea un proyecto con un elemento de cada tipo (video e imagen en la pista principal, imagen superpuesta, texto, sticker emoji, sticker de forma, música y efecto) y, para cada uno y sin selección, ejecuta cada herramienta igual que la barra inferior (`onTool`). Comprueba que la app no se cierra ni sale de primer plano y que ningún panel queda en «Herramienta no disponible»; guarda una captura de cada panel. Deja fuera solo las que borran o mueven el clip (borrar, dividir, pasar a superposición), que ya cubren otras pruebas.
 
-Resultado: pendiente de la ronda en curso.
+Resultado (ronda [46922725987](https://github.com/zairvek/zairauto/actions/runs/46922725987)): 139 herramientas abiertas (20 sin selección, 31 con video, 18 con imagen, 17 con imagen superpuesta, 13 con texto, 9 con cada sticker, 14 con audio y 4 con efecto), ninguna cierra la app ni queda vacía. Las capturas confirmaron las miniaturas reales en el panel de efectos (dibujadas con el shader del motor) y en los filtros, y llevaron a dos ajustes: el asa de escalar quedaba medio fuera de la vista previa cuando el elemento ocupa todo el ancho (ahora se mantiene dentro) y las miniaturas de filtros tardaban en aparecer (ahora son más pequeñas y se guardan en caché).
 
 ## Mover la vista previa (búsquedas)
 
