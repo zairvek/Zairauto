@@ -22,6 +22,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      published: ${{ steps.publish.outcome }}
     defaults:
       run:
         working-directory: zaircut
@@ -112,15 +114,34 @@ jobs:
             zaircut/ZairCut-proyecto.zip
 
       - name: Publicar versión de pruebas
+        id: publish
+        # un fallo al publicar no debe impedir las pruebas del emulador; el resultado final lo marca como fallo
+        continue-on-error: true
         if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.solo_capturas != 'true')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete zaircut-pruebas --yes --cleanup-tag || true
-          gh release create zaircut-pruebas ZairCut.apk ZairCut-proyecto.zip \
-            --target "$GITHUB_SHA" --prerelease \
-            --title "ZairCut (compilación de pruebas)" \
-            --notes "APK de **pruebas** (no es una versión estable ni un equivalente completo de Filmora). Tipo: release sin ofuscar, solo arm64-v8a, firmada con: ${SIGNING_KIND}. Compilado desde ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Probada solo en emulador (Android 14, GPU por software), no en un teléfono real: resultados en zaircut/docs/PRUEBAS.md y archivos de prueba en ZairCut-evidencias-emulador.zip (se añade al terminar las pruebas del emulador). Instalación: zaircut/docs/INSTALACION.md"
+          TAG=zaircut-pruebas
+          TITLE="ZairCut (compilación de pruebas)"
+          NOTES="APK de **pruebas** (no es una versión estable ni un equivalente completo de Filmora). Tipo: release sin ofuscar, solo arm64-v8a, firmada con: ${SIGNING_KIND}. Compilado desde ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Probada solo en emulador (Android 14, GPU por software), no en un teléfono real: resultados en zaircut/docs/PRUEBAS.md y archivos de prueba en ZairCut-evidencias-emulador.zip (se añade al terminar las pruebas del emulador). Instalación: zaircut/docs/INSTALACION.md"
+          # nunca se borra la release antes de tener la nueva: si algo falla, la APK anterior sigue disponible
+          publish() {
+            if gh release view $TAG >/dev/null 2>&1; then
+              gh release upload $TAG ZairCut.apk ZairCut-proyecto.zip --clobber || return 1
+              gh release edit $TAG --prerelease --title "$TITLE" --notes "$NOTES" || return 1
+              gh api -X PATCH repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG -f sha="$GITHUB_SHA" -F force=true >/dev/null \
+                || echo "Aviso: no se pudo mover la etiqueta; las notas indican el commit compilado"
+            else
+              gh release create $TAG ZairCut.apk ZairCut-proyecto.zip --target "$GITHUB_SHA" --prerelease --title "$TITLE" --notes "$NOTES"
+            fi
+          }
+          for i in 1 2 3; do
+            publish && { echo "PUBLICADA ${GITHUB_SHA::7}"; exit 0; }
+            echo "Intento $i de publicar fallido"; sleep $((i * 30))
+          done
+          echo "== Diagnóstico: releases visibles con este token"
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=5" --jq '.[] | "\(.tag_name) \(.draft) \(.created_at)"' || true
+          exit 1
 
   emulator-tests:
     needs: build
@@ -241,4 +262,7 @@ jobs:
               if f is not None: print('   ', (f.get('message') or f.text or '')[:12000])
           PY
           done
-          if [ -f build/TESTS_FAILED ]; then echo "Hay pruebas fallidas"; exit 1; fi
+          FALLA=0
+          if [ "${{ needs.build.outputs.published }}" = "failure" ]; then echo "La APK no se publicó (ver el paso «Publicar versión de pruebas» del trabajo build)"; FALLA=1; fi
+          if [ -f build/TESTS_FAILED ]; then echo "Hay pruebas fallidas"; FALLA=1; fi
+          exit $FALLA
