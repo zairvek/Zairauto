@@ -41,6 +41,8 @@ Cada ronda publica en la release `zaircut-pruebas` el archivo **`ZairCut-evidenc
 | `n_previewDiagnostics` | La vista previa avanza con Media3 sola y con ZairCut (imagen, video, dos capas) | OK |
 | `o_previewSeekDiagnostics` | Mover la vista previa con el video en pausa y durante la reproducción, con Media3 sola y con ZairCut | OK para la solución que usa el editor (preparar en la posición). Ver «Mover la vista previa» |
 | `UiSmokeTest` | Abrir la app, crear un proyecto vacío, enviar la app a segundo plano y volver | OK |
+| `UiFlowTest` | Flujo real con el dedo (ver «Flujo de la interfaz») | Pendiente de la ronda en curso |
+| `ScreenTour` | Recorre las pantallas principales y guarda capturas | Pendiente de la ronda en curso |
 | `PermissionTest` (aparte, sin permisos concedidos) | Abrir la cámara, denegar cámara y micrófono, ver el aviso y seguir editando | Ver «Permisos» |
 
 ### Flujo completo (`m_fullWorkflowSaveReopenExport`)
@@ -66,6 +68,22 @@ Resultado: **MP4 de 10,03 s (esperado 10,02 s), 720×1280, H.264 a 30 FPS (301 f
 - Barra de progreso de P1 a P4.
 
 En el emulador la exportación tarda unos 70 s.
+
+### Flujo de la interfaz (`UiFlowTest`)
+
+Hace lo mismo que una persona en el teléfono, tocando la pantalla del emulador:
+
+1. Copia dos videos de prueba a la galería.
+2. En el inicio toca **Nuevo proyecto**; se abre el selector de fotos de Android, elige los dos videos y toca *Añadir*.
+3. Espera a que se cree el proyecto (formato tomado del primer video) y se abra el editor.
+4. Toca **Editar** (selecciona el clip bajo el cursor), abre **Velocidad**, cierra con **Listo**.
+5. Arrastra la línea de tiempo con el dedo para mover el cursor y toca **Dividir**.
+6. Toca **Exportar**, luego el botón **Exportar** del diálogo, acepta el permiso de notificaciones y espera «Exportación completada».
+7. Abre el proyecto guardado y comprueba que tiene 3 clips en la pista principal.
+
+Resultado: OK en la ronda de prueba [46894094921](https://github.com/zairvek/zairauto/actions/runs/46894094921) (2 videos importados, formato 16:9, exportación de 7,05 s a 1080p en 33 s, 3 clips guardados). Pendiente de confirmar en la ronda completa con la versión publicada. Las capturas de cada paso están en `ZairCut-capturas.zip` y en las evidencias de la ronda.
+
+Esta prueba encontró dos fallos que una persona también habría sufrido: el botón **Exportar** del diálogo quedaba fuera de la pantalla, debajo de las opciones (ahora está fijo abajo), y al empezar a exportar se reconstruía la vista previa, lo que a veces retrasaba el inicio de la exportación.
 
 ### Problemas encontrados por estas pruebas y corregidos
 
@@ -111,7 +129,7 @@ Los demás permisos (lectura de medios al buscar originales movidos, micrófono 
 
 - **Teléfono real**: nada. Hay que instalar la APK en el S24 Ultra y recorrer los casos de la matriz.
 - **Cámara**: el emulador de CI no tiene cámara trasera; no se ha grabado video ni foto.
-- **Interfaz**: solo la prueba de humo y la de permisos. La línea de tiempo táctil, los gestos en la vista previa y los paneles no tienen pruebas automáticas.
+- **Interfaz**: hay pruebas del flujo principal (galería → editar → dividir → exportar), de humo y de permisos. El pellizco para hacer zoom, recortar arrastrando los bordes, mover clips manteniendo pulsado, los gestos sobre la vista previa y la mayoría de los paneles no tienen prueba automática.
 - **IA en la nube** (Veo, ElevenLabs, fal.ai, servicio propio): sin claves en este entorno; clientes sin probar.
 - **Detección de rostros y retoque**: se ejecutan, pero los videos de prueba no tienen caras.
 - **HDR, H.265, 4K**: no probados; el emulador no tiene esos codificadores.

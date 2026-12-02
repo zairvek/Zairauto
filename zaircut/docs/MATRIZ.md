@@ -28,15 +28,15 @@ Ninguna función se ha probado todavía en un Galaxy S24 Ultra real: todas las p
 
 | Función | Fuente | Plat. | Implementación en ZairCut | Local/Red | Proveedor | Costo | Estado | Prueba de aceptación |
 |---|---|---|---|---|---|---|---|---|
-| Inicio con nuevo proyecto | GM get-started | A+i | `HomeScreen`: botón grande, formato, galería/archivos/vacío | Local | — | — | 🟡 | Crear proyecto 9:16 con 3 clips y abrir el editor |
+| Inicio con nuevo proyecto | GM get-started | A+i | `HomeScreen`: «Nuevo proyecto» abre la galería; el formato se toma del primer video; «Más opciones» para nombre, formato, archivos o proyecto vacío | Local | — | — | ✅ | `UiFlowTest`: elegir 2 videos en el selector de fotos → se abre el editor |
 | Proyectos recientes y borradores | GM manage-projects | A+i | Tarjetas con miniatura, fecha, duración, formato; sección Borradores | Local | — | — | 🟡 | Ver tarjeta tras guardar; proyecto vacío aparece en Borradores |
 | Plantillas | GM instant-mode | A+i | Pestaña Plantillas con 14 plantillas propias por categoría + propias del usuario | Local | — | — | 🧪 | Aplicar "Producto" con 2 medios → 4 tomas 4:5 |
 | Biblioteca de recursos | GM music, effect, stickers | A+i | Pestaña Recursos: música, sonidos, filtros, efectos, transiciones, stickers, textos, fuentes, LUT; búsqueda y favoritos | Local | — | — | 🟡 | Generar 3 pistas, marcar favorita, filtrar |
 | Herramientas de IA | GM ai-* | A+i | Pestaña IA con estado local/nube por módulo | Local/Red | Varios | Según proveedor | 🟡 | Ver módulos y su estado de configuración |
 | Ajustes | — | NV | Idioma, tema, texto grande, calidad de vista previa, autoguardado, exportación por defecto | Local | — | — | 🟡 | Cambiar a inglés y tema claro sin reiniciar |
 | Cuenta y nube | GM backup-to-cloud | A+i | Sin cuenta obligatoria; copia en WebDAV propio y paquetes `.zcpkg` | Red opcional | Servidor del usuario | — | 🟡 | Subir y restaurar un paquete en Nextcloud |
-| Editor con vista previa, transporte, línea de tiempo y herramientas contextuales | GM basic-editing | A+i | `EditorScreen`: vista previa CompositionPlayer, transporte con paso de fotograma, línea de tiempo multipista, barra de herramientas según el tipo de elemento | Local | — | — | 🟡 interfaz sin prueba automática; motor de vista previa ✅ (`l_`, `n_`, `o_`) | Seleccionar texto → herramientas de texto |
-| Botones con nombre, texto grande | — | Propia | `ToolButton` icono+nombre, área ≥ 68 dp, opción "Texto grande" | Local | — | — | 🟡 | Revisión visual en el S24 |
+| Editor con vista previa, transporte, línea de tiempo y herramientas contextuales | GM basic-editing | A+i | `EditorScreen`: vista previa CompositionPlayer, transporte, línea de tiempo multipista; barra inferior por categorías en dos niveles (`Toolbar.kt`) y, con un clip seleccionado, sus herramientas agrupadas (Dividir, Velocidad, Cortar, Audio, Color, Imagen, Animar, IA, Borrar) | Local | — | — | ✅ Editar → Velocidad → Dividir → Exportar (`UiFlowTest`); motor de vista previa ✅ (`l_`, `n_`, `o_`); el resto de paneles 🟡 | Seleccionar texto → herramientas de texto |
+| Botones con nombre, texto grande | — | Propia | `BarButton` icono+nombre, área de 68 dp, opción "Texto grande" | Local | — | — | 🟡 | Revisión visual en el S24 |
 | Paneles sin tapar el video | — | Propia | Los paneles ocupan la parte inferior; la vista previa sigue visible | Local | — | — | 🟡 | Ajustar brillo viendo el video |
 | Búsqueda de herramientas con explicaciones | — | Propia | Lupa del editor: busca en ES/EN, muestra descripción y requisito de selección | Local | — | — | 🟡 | Buscar "máscara" |
 | Gestión de almacenamiento y descargas | — | Propia | Ajustes → Almacenamiento: espacio, caché, modelos Vosk y de traducción, biblioteca | Local | — | — | 🟡 | Vaciar caché sin perder proyectos |
@@ -48,7 +48,7 @@ Ninguna función se ha probado todavía en un Galaxy S24 Ultra real: todas las p
 
 | Función | Fuente | Plat. | Implementación | Local/Red | Proveedor | Costo | Estado | Prueba de aceptación |
 |---|---|---|---|---|---|---|---|---|
-| Importar desde galería (selección múltiple) | GM import-media-files | A+i | Selector de fotos de Android, hasta 50 | Local | — | — | 🟡 | Importar 5 elementos mixtos |
+| Importar desde galería (selección múltiple) | GM import-media-files | A+i | Selector de fotos de Android, hasta 50, desde el inicio y desde el botón + de la línea de tiempo | Local | — | — | ✅ (2 videos desde el inicio) | `UiFlowTest` |
 | Carpetas y selector de archivos | GM import-media-files | A+i | `OpenMultipleDocuments` con permiso persistente | Local | — | — | ✅ (importación de archivos) | `m_fullWorkflow…` importa 7 archivos |
 | Nube configurada | GM backup-to-cloud | A+i | Proveedores de documentos de Android (Drive, OneDrive…) y WebDAV propio | Red | Del usuario | — | 🟡 | Importar un video desde Drive |
 | Biblioteca con licencias | GM music | A+i | Música y sonidos generados en el dispositivo (licencia propia registrada); importaciones registradas como "archivo del usuario" | Local | — | — | 🧪 | Generar música, ver licencia en la ficha |
@@ -69,7 +69,7 @@ Ninguna función se ha probado todavía en un Galaxy S24 Ultra real: todas las p
 | Función | Fuente | Plat. | Implementación | Local | Estado | Prueba de aceptación |
 |---|---|---|---|---|---|---|
 | Pistas independientes de video, imagen, audio, texto, stickers y efectos | GM track-switching | A+i | Tipos de pista MAIN, OVERLAY, AUDIO, TEXT, STICKER, EFFECT | Local | ✅ | `m_fullWorkflow…` (≥2 superposiciones, ≥2 audio, texto, sticker, efecto) |
-| Zoom temporal y desplazamiento | — | NV | Pellizco (4–2400 px/s), arrastre con cursor central | Local | 🟡 | — |
+| Zoom temporal y desplazamiento | — | NV | Pellizco (4–2400 px/s), arrastre con cursor central e inercia al soltar; mientras se arrastra se muestra el fotograma de la miniatura | Local | ✅ arrastre (`UiFlowTest`); pellizco 🟡 | — |
 | Arrastre y colocación precisa | — | NV | Mantener pulsado y arrastrar; imán a bordes, cursor y marcadores | Local | 🧪 | `moveBetweenMainAndOverlay` |
 | Recortar extremos | GM basic-editing | A+i | Asas en el clip seleccionado; límites del original | Local | 🧪 | `trimMainRipplesOtherTracks`, `trimCannotExceedSourceLength` |
 | Dividir | GM basic-editing | A+i | Dividir en el cursor (respeta velocidad, inversión, keyframes, palabras) | Local | 🧪 | `splitKeepsTotalDuration…`, `splitWithSpeed…`, `keyframesAreSplit…` |
@@ -258,10 +258,11 @@ Ninguna función se ha probado todavía en un Galaxy S24 Ultra real: todas las p
 | Permiso denegado | Aviso en la pantalla de cámara; el resto de la app sigue funcionando | ✅ | `PermissionTest`: deniega cámara y micrófono, comprueba el aviso, vuelve y crea un proyecto |
 | Poco almacenamiento | Estimación antes de exportar | ✅ | `a_lowStorageIsDetected` |
 | Cambio de aplicación | Estado del editor en ViewModel; autoguardado | ✅ (enviar a segundo plano y volver) | `UiSmokeTest` |
-| Exportación en segundo plano | Servicio en primer plano con notificación | 🟡 | Sin prueba automática |
+| Exportación en segundo plano | Servicio en primer plano con notificación | 🟡 | `UiFlowTest` exporta desde el diálogo y acepta el permiso de notificaciones, pero no envía la app a segundo plano durante la exportación |
 | Cierre inesperado y recuperación | Autoguardado + marca de proyecto abierto | ✅ | `m_fullWorkflow…` |
 | Interrupción de red (descarga de modelos, IA remota) | Las operaciones de red capturan el error y lo muestran | 🟡 | Sin simular en CI: comportamiento no verificado |
 | Fallo del servicio de IA | El resultado remoto se guarda como archivo nuevo; el original no se toca | 🔑 | Sin claves de proveedor en este entorno |
+| Informe de errores | `DiagLog`: registro local de fallos de importación, vista previa, exportación, cámara y cierres inesperados; Ajustes → Informe de errores → Compartir o Borrar | 🟡 | Sin prueba automática del botón de compartir |
 | Emulador frente a teléfono real | — | ⚠️ | Todo lo probado es en emulador (ver `PRUEBAS.md`) |
 
 ## Funciones de escritorio que no se atribuyen a Filmora móvil
