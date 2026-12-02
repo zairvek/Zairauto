@@ -137,6 +137,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateClip(label: String, clipId: String, f: (Clip) -> Clip) = edit(label) { TimelineOps.updateClip(it, clipId, f) }
+
+    /**
+     * Guarda los ajustes de exportación sin reconstruir la vista previa: no cambian lo que se ve, y
+     * reconstruirla al empezar a exportar compite con la exportación por los decodificadores.
+     */
+    fun setExportSettings(export: com.zairvek.zaircut.core.model.ExportSettings) {
+        val p = _project.value ?: return
+        if (p.export == export) return
+        _project.value = p.copy(export = export, modifiedAtMs = System.currentTimeMillis())
+        dirty.value = true
+    }
     fun liveClip(clipId: String, f: (Clip) -> Clip) = live { TimelineOps.updateClip(it, clipId, f) }
 
     private fun set(p: Project, live: Boolean = false) {

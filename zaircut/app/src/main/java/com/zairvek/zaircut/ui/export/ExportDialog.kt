@@ -180,7 +180,7 @@ fun ExportDialog(p: Project, vm: EditorViewModel, onDismiss: () -> Unit) {
                 Button(onClick = {
                     val pp = p.copy(export = p.export.copy(shortSide = short, fps = fps, codec = codec, videoBitrate = if (customBitrate) br else 0, stableMode = stable, includeWatermark = watermark))
                     if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notifPerm.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                    vm.edit(Tr.t("Ajustes de exportación", "Export settings")) { it.copy(export = pp.export) }
+                    vm.setExportSettings(pp.export)
                     vm.save(true)
                     val at = vm.position.value
                     ExportManager.start(ctx, pp, ExportRequest(kind, short, fps, codec, if (customBitrate) br else 0, 192_000, folder, name,
