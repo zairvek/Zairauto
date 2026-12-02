@@ -120,6 +120,53 @@ class EngineDeviceTest {
     private fun colorAsset(argb: Long) = MediaAsset(Ids.new("med"), MediaResolver.colorUri(argb), MediaKind.IMAGE, "color", 0, 64, 64, mimeType = "image/png")
     private fun newProject(name: String, w: Int = 9, h: Int = 16) = ProjectStore(ctx).create(name, CanvasSettings(w, h, 720, 30))
 
+    /** Ejecuta una composición de Media3 tal cual (sin el motor de ZairCut) y devuelve el resultado. */
+    private fun runRaw(comp: androidx.media3.transformer.Composition, name: String): String {
+        val out = File(ctx.cacheDir, "diag_$name.mp4").apply { delete() }
+        val latch = java.util.concurrent.CountDownLatch(1)
+        var res = "SIN RESPUESTA EN 90 s"
+        androidx.media3.effect.DebugTraceUtil.reset()
+        val t0 = System.currentTimeMillis()
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            androidx.media3.transformer.Transformer.Builder(ctx).addListener(object : androidx.media3.transformer.Transformer.Listener {
+                override fun onCompleted(c: androidx.media3.transformer.Composition, r: androidx.media3.transformer.ExportResult) { res = "OK ${System.currentTimeMillis() - t0} ms, ${r.fileSizeBytes} B"; latch.countDown() }
+                override fun onError(c: androidx.media3.transformer.Composition, r: androidx.media3.transformer.ExportResult, e: androidx.media3.transformer.ExportException) { res = "ERROR ${e.errorCodeName}: ${e.message} | ${e.cause?.message}".take(1500); latch.countDown() }
+            }).build().start(comp, out.absolutePath)
+        }
+        latch.await(90, java.util.concurrent.TimeUnit.SECONDS)
+        android.util.Log.i("zaircut-test", "diagnóstico $name: $res")
+        return res
+    }
+
+    private fun rawImage(argb: Long, durMs: Long, fx: List<androidx.media3.common.Effect> = emptyList()) =
+        androidx.media3.transformer.EditedMediaItem.Builder(androidx.media3.common.MediaItem.Builder().setUri(MediaResolver(ctx, ProjectFiles(ctx, "diag")).colorImage(argb)).setMimeType(androidx.media3.common.MimeTypes.IMAGE_PNG).setImageDurationMs(durMs).build())
+            .setFrameRate(30).setEffects(androidx.media3.transformer.Effects(emptyList(), fx)).build()
+
+    private fun rawSeq(vararg items: androidx.media3.transformer.EditedMediaItem) =
+        androidx.media3.transformer.EditedMediaItemSequence.Builder(setOf(androidx.media3.common.C.TRACK_TYPE_VIDEO)).addItems(items.toList()).build()
+
+    /**
+     * Diagnóstico: separa si un bloqueo de exportación viene de Media3 en este dispositivo o del motor de ZairCut.
+     * No afirma nada; deja los resultados en el informe y en logcat.
+     */
+    @Test fun a0_diagnostics() {
+        val pres = listOf<androidx.media3.common.Effect>(androidx.media3.effect.Presentation.createForWidthAndHeight(640, 360, androidx.media3.effect.Presentation.LAYOUT_SCALE_TO_FIT))
+        val d = JSONObject()
+        d.put("media3_1_imagen", runRaw(androidx.media3.transformer.Composition.Builder(listOf(rawSeq(rawImage(0xFF0000FF, 1000, pres)))).build(), "m1"))
+        d.put("media3_2_imagenes", runRaw(androidx.media3.transformer.Composition.Builder(listOf(rawSeq(rawImage(0xFF0000FF, 1000, pres)), rawSeq(rawImage(0xFFFF0000, 1000, pres)))).build(), "m2"))
+        val land = importAll("landscape.mp4").first()
+        val vid = androidx.media3.transformer.EditedMediaItem.Builder(androidx.media3.common.MediaItem.fromUri(MediaResolver(ctx, ProjectFiles(ctx, "diag")).uriFor(land))).build()
+        d.put("media3_video_y_imagen", runRaw(androidx.media3.transformer.Composition.Builder(listOf(
+            androidx.media3.transformer.EditedMediaItemSequence.Builder(setOf(androidx.media3.common.C.TRACK_TYPE_VIDEO, androidx.media3.common.C.TRACK_TYPE_AUDIO)).addItem(vid).build(),
+            rawSeq(rawImage(0xFFFF0000, 4000, pres)))).build(), "m3"))
+        // motor de ZairCut con una sola capa
+        val p1 = TimelineOps.insertIntoMain(newProject("diag imagen", 16, 9), listOf(colorAsset(0xFF0000FF)), null, 1_000_000).first
+        d.put("zaircut_1_imagen", runCatching { Exporter(ctx).let { e -> runBlocking { e.export(p1, ExportRequest(ExportKind.VIDEO, 360, 30, fileName = "diag_zc1")) { } } }.toString().take(1500) }.getOrElse { it.toString() })
+        val p2 = TimelineOps.insertIntoMain(newProject("diag video", 16, 9), listOf(land)).first
+        d.put("zaircut_1_video", runCatching { Exporter(ctx).let { e -> runBlocking { e.export(p2, ExportRequest(ExportKind.VIDEO, 360, 30, fileName = "diag_zc2")) { } } }.toString().take(1500) }.getOrElse { it.toString() })
+        report.put("diagnostico", d); saveReport()
+    }
+
     /** Orden de capas: la superposición debe verse encima de la pista principal. */
     @Test fun a_compositorOrder() {
         var p = newProject("orden")
