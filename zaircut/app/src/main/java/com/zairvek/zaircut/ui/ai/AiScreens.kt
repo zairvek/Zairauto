@@ -1,5 +1,16 @@
 package com.zairvek.zaircut.ui.ai
 
+import androidx.compose.material.icons.filled.ClosedCaption
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.PersonSearch
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
 import android.media.MediaPlayer
 import android.net.Uri
 import android.widget.VideoView
@@ -128,27 +139,47 @@ fun AiHubTab() {
     val container = LocalContainer.current
     val settings = LocalSettings.current
     val remote = remember(settings.proxyUrl) { RemoteAi(container.app, container.secrets) { settings.proxyUrl } }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            Text(t("Inteligencia artificial", "Artificial intelligence"), style = MaterialTheme.typography.titleLarge)
-            Hint(t("\"Local\" funciona en el teléfono sin enviar nada. \"Nube\" necesita un proveedor configurado en Ajustes → Servicios de IA; antes de enviar archivos o gastar créditos se te pedirá confirmación.", "\"Local\" runs on the phone without sending anything. \"Cloud\" needs a provider set in Settings → AI services; you'll confirm before sending files or spending credits."))
+    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Adaptive(160.dp), Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+            Column {
+                Text(t("Herramientas de IA", "AI tools"), style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                Text(t("«En el teléfono» no envía nada. «Nube» necesita un proveedor en Ajustes y siempre te pide confirmación antes de enviar o gastar créditos.",
+                    "“On device” sends nothing. “Cloud” needs a provider in Settings and always asks before uploading or spending credits."),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+            }
         }
-        items(AiModules, key = { it.id }) { m ->
+        items(AiModules.size, key = { AiModules[it].id }) { idx ->
+            val m = AiModules[idx]
             val cloudOk = m.remote?.let { remote.available(it).isNotEmpty() } ?: false
-            Card(Modifier.fillMaxWidth().clickable {
-                when (m.id) { "auto_cut" -> nav.go(Route.AutoCut); else -> nav.go(Route.AiTool(m.id, null)) }
-            }, shape = RoundedCornerShape(14.dp)) {
-                Column(Modifier.padding(14.dp)) {
-                    Text(if (Tr.lang == "en") m.en else m.es, style = MaterialTheme.typography.titleMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                        if (m.local) Pill(t("Local", "Local"))
-                        if (m.remote != null) Pill(if (cloudOk) t("Nube: configurada", "Cloud: ready") else t("Nube: sin configurar", "Cloud: not set"), if (cloudOk) MaterialTheme.colorScheme.primary.copy(alpha = 0.3f) else MaterialTheme.colorScheme.surfaceVariant)
-                    }
-                    Text(m.detailEs, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .clickable { when (m.id) { "auto_cut" -> nav.go(Route.AutoCut); else -> nav.go(Route.AiTool(m.id, null)) } }.padding(14.dp)) {
+                androidx.compose.foundation.layout.Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
+                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(com.zairvek.zaircut.ui.theme.Accent, com.zairvek.zaircut.ui.theme.AccentDeep))),
+                    contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    Icon(aiIcon(m.id), null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(24.dp))
                 }
+                Text(if (Tr.lang == "en") m.en else m.es, style = MaterialTheme.typography.titleSmall, maxLines = 2, modifier = Modifier.padding(top = 10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+                    if (m.local) Pill(t("En el teléfono", "On device"))
+                    if (m.remote != null) Pill(if (cloudOk) t("Nube lista", "Cloud ready") else t("Nube", "Cloud"), if (cloudOk) MaterialTheme.colorScheme.primary.copy(alpha = 0.3f) else MaterialTheme.colorScheme.surfaceVariant)
+                }
+                Text(m.detailEs, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
     }
+}
+
+private fun aiIcon(id: String): androidx.compose.ui.graphics.vector.ImageVector = when (id) {
+    "captions", "transcribe" -> Icons.Filled.ClosedCaption
+    "beats" -> Icons.Filled.GraphicEq
+    "music", "sfx" -> Icons.Filled.MusicNote
+    "tts", "voice_clone", "edit_speech" -> Icons.Filled.RecordVoiceOver
+    "remover" -> Icons.Filled.AutoFixHigh
+    "cutout", "portrait" -> Icons.Filled.PersonSearch
+    "text_to_video", "image_to_video", "story_to_video", "video_to_video", "product_ad", "show" -> Icons.Filled.Movie
+    else -> Icons.Filled.AutoAwesome
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
