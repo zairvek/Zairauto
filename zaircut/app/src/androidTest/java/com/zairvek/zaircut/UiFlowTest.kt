@@ -127,7 +127,7 @@ class UiFlowTest {
 
         // 4) dividir en el cursor (mover primero el cursor al centro del primer clip)
         val w = dev.displayWidth; val h = dev.displayHeight
-        val timelineY = (h * 0.74).toInt()
+        val timelineY = (h * 0.78).toInt() // centro de la pista principal
         dev.swipe((w * 0.6).toInt(), timelineY, (w * 0.45).toInt(), timelineY, 25)
         Thread.sleep(1500)
         shot("26_tras_arrastrar_linea_de_tiempo")

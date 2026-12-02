@@ -276,6 +276,7 @@ fun Timeline(
                                 lastX = ch.position.x
                                 if (mode != "pending") ch.consume()
                             }
+                            android.util.Log.i("zaircut-ui", "gesto en la línea de tiempo: $mode, posición ${pos / 1000} ms, movido=$moved")
                             if (mode != "scroll") interacting = false
                             val dp = dragPreview
                             dragPreview = null

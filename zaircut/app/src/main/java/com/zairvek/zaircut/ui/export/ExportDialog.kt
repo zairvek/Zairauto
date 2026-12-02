@@ -103,8 +103,16 @@ fun ExportDialog(p: Project, vm: EditorViewModel, onDismiss: () -> Unit) {
 
     Dialog(onDismissRequest = { if (state !is ExportState.Running && state !is ExportState.Preparing) { ExportManager.reset(); onDismiss() } }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 16.dp)) {
-                Text(t("Exportar", "Export"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp))
+            Column(Modifier.fillMaxSize()) {
+            // cabecera fija
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                androidx.compose.material3.IconButton(onClick = { if (state !is ExportState.Running && state !is ExportState.Preparing) { ExportManager.reset(); onDismiss() } }) {
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Close, t("Cerrar", "Close"))
+                }
+                Text(t("Exportar video", "Export video"), style = MaterialTheme.typography.titleLarge)
+            }
+            // opciones desplazables; el botón de exportar queda siempre visible abajo
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
                 when (val s = state) {
                     is ExportState.Preparing, is ExportState.Running -> {
                         val prog = (s as? ExportState.Running)?.progress
@@ -164,6 +172,10 @@ fun ExportDialog(p: Project, vm: EditorViewModel, onDismiss: () -> Unit) {
                 OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), label = { Text(t("Nombre del archivo", "File name")) }, singleLine = true)
                 ChoiceChips(listOf(false to t("Galería", "Gallery"), true to t("Carpeta elegida", "Chosen folder")), folder != null, { useFolder -> if (useFolder) pickFolder.launch(null) else folder = null })
                 folder?.let { Text(Uri.parse(it).lastPathSegment ?: it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall) }
+                @Suppress("UNUSED_VARIABLE") val unused = ExportSettings()
+            }
+            if (state is ExportState.Idle) {
+                androidx.compose.material3.HorizontalDivider()
                 Button(onClick = {
                     val pp = p.copy(export = p.export.copy(shortSide = short, fps = fps, codec = codec, videoBitrate = if (customBitrate) br else 0, stableMode = stable, includeWatermark = watermark))
                     if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notifPerm.launch(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -172,9 +184,10 @@ fun ExportDialog(p: Project, vm: EditorViewModel, onDismiss: () -> Unit) {
                     val at = vm.position.value
                     ExportManager.start(ctx, pp, ExportRequest(kind, short, fps, codec, if (customBitrate) br else 0, 192_000, folder, name,
                         fromUs = if (kind == ExportKind.FRAME || kind == ExportKind.GIF) at else 0, toUs = if (kind == ExportKind.GIF) at + 15_000_000 else Long.MAX_VALUE, stableMode = stable))
-                }, modifier = Modifier.fillMaxWidth().padding(16.dp).height(56.dp)) { Text(t("Exportar", "Export"), style = MaterialTheme.typography.titleMedium) }
-                TextButton(onClick = { onDismiss() }, modifier = Modifier.padding(horizontal = 8.dp)) { Text(t("Cancelar", "Cancel")) }
-                @Suppress("UNUSED_VARIABLE") val unused = ExportSettings()
+                }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).height(56.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(50)) {
+                    Text(t("Exportar", "Export"), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                }
+            }
             }
         }
     }
