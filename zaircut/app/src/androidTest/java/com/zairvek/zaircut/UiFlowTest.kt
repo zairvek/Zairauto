@@ -124,6 +124,7 @@ class UiFlowTest {
         assertTrue("No se abrió el panel de velocidad", waitFor(5_000, "Listo", "Done"))
         shot("25_panel_velocidad")
         click("Listo", "Done")
+        rule.waitForIdle(); Thread.sleep(1200) // que el panel termine de cerrarse antes de arrastrar
 
         // 4) dividir en el cursor (mover primero el cursor al centro del primer clip)
         val w = dev.displayWidth; val h = dev.displayHeight
@@ -144,6 +145,10 @@ class UiFlowTest {
             val n = nodes.fetchSemanticsNodes().size
             nodes[n - 1].performClick() // el botón grande del diálogo es el último
         }
+        // al exportar se pide permiso de notificaciones (Android 13+): se acepta para ver el progreso fuera de la app
+        dev.wait(Until.findObject(By.res(Pattern.compile(".*permission_allow_button"))), 6_000)?.let { runCatching { it.click() }; log("Permiso de notificaciones concedido") }
+            ?: dev.findObject(By.text(Pattern.compile("(?i)allow|permitir")))?.let { runCatching { it.click() } }
+        rule.waitForIdle()
         val done = waitFor(300_000, "Exportación completada", "Export complete")
         shot("29_exportacion_terminada")
         assertTrue("La exportación desde el diálogo no terminó", done)
