@@ -22,7 +22,8 @@ class UiSmokeTest {
 
     @Test fun createEmptyProjectAndSurviveBackground() {
         rule.waitUntil(15_000) { rule.onAllNodes(anyText("New project", "Nuevo proyecto")).fetchSemanticsNodes().isNotEmpty() }
-        rule.onAllNodes(anyText("New project", "Nuevo proyecto")).onFirst().performClick()
+        // «Nuevo proyecto» abre la galería; el proyecto vacío está en «Más opciones»
+        rule.onAllNodes(anyText("More options", "Más opciones")).onFirst().performClick()
         rule.waitUntil(5_000) { rule.onAllNodes(anyText("Empty project", "Proyecto vacío")).fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodes(anyText("Empty project", "Proyecto vacío")).onFirst().performClick()
         rule.waitUntil(15_000) { rule.onAllNodes(anyText("Export", "Exportar")).fetchSemanticsNodes().isNotEmpty() }

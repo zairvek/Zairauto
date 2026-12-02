@@ -92,7 +92,7 @@ class PermissionTest {
         // volver al inicio y crear un proyecto vacío: la edición no depende de la cámara
         dev.pressBack()
         rule.waitUntil(10_000) { rule.onAllNodes(exact("Nuevo proyecto", "New project")).fetchSemanticsNodes().isNotEmpty() }
-        rule.onAllNodes(exact("Nuevo proyecto", "New project")).onFirst().performClick()
+        rule.onAllNodes(exact("Más opciones", "More options")).onFirst().performClick()
         rule.waitUntil(5_000) { rule.onAllNodes(exact("Proyecto vacío", "Empty project")).fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodes(exact("Proyecto vacío", "Empty project")).onFirst().performClick()
         rule.waitUntil(15_000) { rule.onAllNodes(exact("Exportar", "Export")).fetchSemanticsNodes().isNotEmpty() }
