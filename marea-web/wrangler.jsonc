@@ -31,7 +31,9 @@
 
   "vars": {
     // Clave pública de la aplicación de Discord (Developer Portal → General Information).
-    "DISCORD_PUBLIC_KEY": "",
+    "DISCORD_PUBLIC_KEY": "18a633b328d7abe8e8397c77286c3b9c9360089ce0fa6e0c17f0bb40b75205d9",
+    // Application ID de la misma aplicación (solo de referencia, para registrar /codigo).
+    "DISCORD_APP_ID": "1579714286694043721",
     // Id del servidor de Discord donde funciona /codigo. Vacío = cualquiera donde esté el bot.
     "DISCORD_SERVIDOR": "",
     // Invitación al Discord que se muestra en la pantalla de acceso.
