@@ -95,48 +95,40 @@ export type InfoDiscord = {
   caras: Cara[];
 };
 
-/** Pide un JSON a Discord y lo guarda unos minutos para no preguntarle en cada visita. */
-async function pedirAlDiscord(url: string, segundos: number, ctx: ExecutionContext): Promise<unknown | null> {
-  const cache = caches.default;
-  let respuesta = await cache.match(url);
-  if (!respuesta) {
-    try {
-      const directa = await fetch(url, { headers: { "User-Agent": "Zair-pagina (Cloudflare Worker)" } });
-      // Un widget apagado también se guarda, para no preguntar otra vez en cada visita.
-      if (!directa.ok && directa.status !== 403) return null;
-      respuesta = new Response(directa.ok ? await directa.text() : "{}", {
-        headers: { "Content-Type": "application/json", "Cache-Control": `max-age=${segundos}` },
-      });
-      ctx.waitUntil(cache.put(url, respuesta.clone()));
-    } catch {
+/** Pide un JSON a Discord. Un widget apagado (403) cuenta como respuesta vacía; cualquier otro fallo da null. */
+async function pedirAlDiscord(url: string): Promise<Record<string, unknown> | null> {
+  try {
+    const respuesta = await fetch(url, { headers: { "User-Agent": "Zair-pagina (Cloudflare Worker)" } });
+    if (respuesta.status === 403) return {};
+    if (!respuesta.ok) {
+      console.warn(`Discord respondió ${respuesta.status} a ${url}`);
       return null;
     }
-  }
-  try {
-    return await respuesta.json();
-  } catch {
+    return (await respuesta.json()) as Record<string, unknown>;
+  } catch (error) {
+    console.warn(`No se pudo llegar a Discord: ${error}`);
     return null;
   }
 }
 
-/** Nombre, ícono, cuántos miembros tiene el servidor y quiénes están conectados. */
-export async function infoDiscord(invitacion: string, ctx: ExecutionContext): Promise<InfoDiscord | null> {
-  const codigo = codigoInvitacion(invitacion);
-  if (!codigo) return null;
-  const datos = (await pedirAlDiscord(`https://discord.com/api/v10/invites/${codigo}?with_counts=true`, 600, ctx)) as {
+/** Pregunta a Discord. Si no contesta, se queda con las caras que ya se tenían. */
+async function preguntarAlDiscord(codigo: string, anterior: InfoDiscord | null): Promise<InfoDiscord | null> {
+  const datos = (await pedirAlDiscord(`https://discord.com/api/v10/invites/${codigo}?with_counts=true`)) as {
     guild?: { id: string; name: string; icon: string | null };
     approximate_member_count?: number;
     approximate_presence_count?: number;
   } | null;
   if (!datos?.guild || !/^\d+$/.test(datos.guild.id)) return null;
 
-  const widget = (await pedirAlDiscord(`https://discord.com/api/guilds/${datos.guild.id}/widget.json`, 300, ctx)) as {
+  const widget = (await pedirAlDiscord(`https://discord.com/api/guilds/${datos.guild.id}/widget.json`)) as {
     members?: { username?: string; avatar_url?: string }[];
   } | null;
-  const caras = (widget?.members ?? [])
-    .filter((m) => m.username && m.avatar_url?.startsWith("https://cdn.discordapp.com/"))
-    .slice(0, 6)
-    .map((m) => ({ nombre: m.username!, avatar: m.avatar_url! }));
+  const caras = widget
+    ? (widget.members ?? [])
+        .filter((m) => m.username && m.avatar_url?.startsWith("https://cdn.discordapp.com/"))
+        .slice(0, 6)
+        .map((m) => ({ nombre: m.username!, avatar: m.avatar_url! }))
+    : (anterior?.caras ?? []);
 
   return {
     nombre: datos.guild.name,
@@ -147,6 +139,58 @@ export async function infoDiscord(invitacion: string, ctx: ExecutionContext): Pr
     enLinea: datos.approximate_presence_count ?? null,
     caras,
   };
+}
+
+// La última respuesta buena de Discord se guarda en la base de datos. Así la página
+// nunca sale sin los números cuando Discord no contesta, que pasa seguido desde Cloudflare.
+const CLAVE_DISCORD = "discord-en-vivo";
+const VIGENCIA_DISCORD = 5 * 60 * 1000;
+
+type Guardado = { codigo: string; info: InfoDiscord };
+
+async function leerGuardado(env: Env, codigo: string): Promise<{ info: InfoDiscord; actualizado: number } | null> {
+  try {
+    const fila = await env.DB.prepare(`SELECT valor, actualizado FROM contenido WHERE clave = ?1`)
+      .bind(CLAVE_DISCORD)
+      .first<{ valor: string; actualizado: number }>();
+    if (!fila) return null;
+    const guardado = JSON.parse(fila.valor) as Guardado;
+    // Si en /admin se cambió la invitación, lo guardado es de otro servidor.
+    return guardado.codigo === codigo ? { info: guardado.info, actualizado: fila.actualizado } : null;
+  } catch {
+    return null;
+  }
+}
+
+async function guardar(env: Env, codigo: string, info: InfoDiscord): Promise<void> {
+  const guardado: Guardado = { codigo, info };
+  await env.DB.prepare(
+    `INSERT INTO contenido (clave, valor, actualizado) VALUES (?1, ?2, ?3)
+     ON CONFLICT (clave) DO UPDATE SET valor = excluded.valor, actualizado = excluded.actualizado`,
+  )
+    .bind(CLAVE_DISCORD, JSON.stringify(guardado), Date.now())
+    .run();
+}
+
+/** Pide a Discord los datos nuevos y los guarda. Si Discord no contesta, no toca lo guardado. */
+async function renovar(env: Env, codigo: string, anterior: InfoDiscord | null): Promise<InfoDiscord | null> {
+  const info = await preguntarAlDiscord(codigo, anterior);
+  if (info) await guardar(env, codigo, info).catch(() => {});
+  return info;
+}
+
+/**
+ * Nombre, ícono, cuántos miembros tiene el servidor y quiénes están conectados.
+ * Si lo guardado tiene más de 5 minutos, se muestra igual y se renueva por detrás
+ * para la siguiente visita.
+ */
+export async function infoDiscord(invitacion: string, env: Env, ctx: ExecutionContext): Promise<InfoDiscord | null> {
+  const codigo = codigoInvitacion(invitacion);
+  if (!codigo) return null;
+  const guardado = await leerGuardado(env, codigo);
+  if (!guardado) return renovar(env, codigo, null);
+  if (Date.now() - guardado.actualizado > VIGENCIA_DISCORD) ctx.waitUntil(renovar(env, codigo, guardado.info));
+  return guardado.info;
 }
 
 // ---------------------------------------------------------------- Página

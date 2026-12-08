@@ -131,7 +131,7 @@ function archivoEstatico(url: URL): Response {
 
 async function inicio(request: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
   const [contenido, dispositivo] = await Promise.all([leerContenido(env), dispositivoActual(request, env, ctx)]);
-  const discordVivo = contenido.discord.invitacion ? await infoDiscord(contenido.discord.invitacion, ctx) : null;
+  const discordVivo = contenido.discord.invitacion ? await infoDiscord(contenido.discord.invitacion, env, ctx) : null;
   return new Response(conVersiones(paginaInicio(contenido, discordVivo, esAdmin(env, dispositivo), url.origin)), {
     headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache", ...SEGURIDAD },
   });

@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS dispositivos (
 );
 CREATE INDEX IF NOT EXISTS dispositivos_por_usuario ON dispositivos (discord_id);
 
--- Lo que se edita en /admin (un JSON por clave; hoy solo "inicio").
+-- Un JSON por clave: "inicio" es lo que se edita en /admin y "discord-en-vivo" la última respuesta buena de Discord.
 CREATE TABLE IF NOT EXISTS contenido (
   clave       TEXT PRIMARY KEY,
   valor       TEXT NOT NULL,
