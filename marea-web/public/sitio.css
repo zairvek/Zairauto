@@ -12,6 +12,8 @@
   --texto-3: #7a8296;
   --acento: #6fd3c1;
   --sobre-acento: #07080d;
+  --boton: #eef0f5;
+  --sobre-boton: #0b0d14;
   --positivo: #4cc38a;
   --luz: rgb(238 240 245 / 0.06);
   --luz-borde: rgb(238 240 245 / 0.28);
@@ -38,6 +40,8 @@
     --texto-3: #6b7487;
     --acento: #0f766e;
     --sobre-acento: #ffffff;
+    --boton: #111827;
+    --sobre-boton: #ffffff;
     --positivo: #16a34a;
     --luz: rgb(17 24 39 / 0.035);
     --luz-borde: rgb(17 24 39 / 0.22);
@@ -102,8 +106,8 @@ a:focus-visible {
 
 @media (prefers-reduced-motion: no-preference) {
   .aparecer {
-    animation: aparecer 640ms var(--curva) both;
-    animation-delay: calc(var(--orden, 0) * 70ms + 40ms);
+    animation: aparecer 480ms var(--curva) both;
+    animation-delay: calc(min(var(--orden, 0), 5) * 50ms + 40ms);
   }
 }
 
@@ -211,7 +215,7 @@ h1 {
   font-size: 32px;
   line-height: 1.2;
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
 }
 
 .sobre-mi {
@@ -238,13 +242,13 @@ h1 {
   flex-direction: column;
   height: 100%;
   min-height: 112px;
-  padding: 14px;
+  padding: 16px;
   overflow: hidden;
   color: var(--texto);
   text-decoration: none;
   background: var(--superficie);
   border: 1px solid var(--linea);
-  border-radius: 14px;
+  border-radius: var(--radio-tarjeta);
   transition: border-color var(--rapido) var(--curva), transform var(--rapido) var(--curva);
 }
 
@@ -265,7 +269,7 @@ h1 {
   justify-content: center;
   width: 36px;
   height: 36px;
-  border-radius: var(--radio-control);
+  border-radius: 4px;
   background: var(--elevado);
 }
 
@@ -300,8 +304,8 @@ h1 {
 
 .red-fondo {
   position: absolute;
-  right: -18px;
-  bottom: -22px;
+  right: -16px;
+  bottom: -20px;
   z-index: -1;
   color: var(--texto);
   opacity: 0.05;
@@ -358,8 +362,8 @@ h1 {
 
 .boton:active { transform: scale(0.98); }
 
-.boton-principal { color: var(--sobre-acento); background: var(--acento); }
-.boton-principal:hover { background: color-mix(in srgb, var(--acento) 88%, var(--texto)); }
+.boton-principal { color: var(--sobre-boton); background: var(--boton); }
+.boton-principal:hover { background: color-mix(in srgb, var(--boton) 86%, var(--fondo)); }
 
 .boton-secundario { color: var(--texto); background: var(--elevado); border-color: var(--linea); }
 .boton-secundario:hover { border-color: var(--linea-fuerte); }
@@ -378,7 +382,7 @@ h1 {
   width: 56px;
   height: 56px;
   flex: none;
-  border-radius: 16px;
+  border-radius: 50%;
   background: var(--elevado);
   object-fit: cover;
 }
@@ -470,7 +474,7 @@ h1 {
 .programa {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   padding: 16px;
   color: var(--texto);
   text-decoration: none;
@@ -486,7 +490,7 @@ h1 {
   width: 40px;
   height: 40px;
   flex: none;
-  border-radius: var(--radio-control);
+  border-radius: 4px;
   background: var(--elevado);
   color: var(--acento);
   font-weight: 500;
@@ -531,7 +535,7 @@ h1 {
   font-size: min(calc(100cqi / (var(--letras) * 0.58)), 220px);
   font-weight: 600;
   line-height: 0.8;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.03em;
   white-space: nowrap;
   color: color-mix(in srgb, var(--texto) 14%, var(--fondo));
   -webkit-mask-image: linear-gradient(to bottom, #000 25%, transparent 92%);
