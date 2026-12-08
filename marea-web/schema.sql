@@ -19,3 +19,10 @@ CREATE TABLE IF NOT EXISTS dispositivos (
   agente     TEXT
 );
 CREATE INDEX IF NOT EXISTS dispositivos_por_usuario ON dispositivos (discord_id);
+
+-- Lo que se edita en /admin (un JSON por clave; hoy solo "inicio").
+CREATE TABLE IF NOT EXISTS contenido (
+  clave       TEXT PRIMARY KEY,
+  valor       TEXT NOT NULL,
+  actualizado INTEGER NOT NULL
+);

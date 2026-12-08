@@ -1,11 +1,26 @@
-# Marea web
+# Página de Zair (con Marea)
 
-Página para bajar video o audio pegando un enlace, con acceso por código de Discord.
+Página personal con perfil, servidor de Discord, donaciones y programas. Se edita desde `/admin`.
 
-- `public/`: la página (HTML, CSS y JS). El Worker la sirve como texto.
-- `src/index.ts`: Worker de Cloudflare. Códigos de un solo uso, navegadores recordados con cookie, bot de Discord (`/codigo`) y paso de las descargas al contenedor.
+- `/`: inicio. Se arma en el Worker (`src/inicio.ts`) con lo guardado en D1. Lo que está vacío no se muestra.
+- `/admin`: panel para editar foto, banner, nombre, texto, redes, Discord, donaciones y programas. Solo entran las cuentas de Discord de `ADMIN_DISCORD_IDS`.
+- `/marea`: programa para bajar video o audio de un enlace. La entrada solo pide la contraseña.
+
+Archivos:
+
+- `public/`: páginas (HTML, CSS y JS). El Worker las sirve como texto.
+- `src/index.ts`: rutas, contraseñas de un solo uso, bot de Discord (`/codigo`) y paso de las descargas al contenedor.
+- `src/admin.ts`, `src/contenido.ts`, `src/inicio.ts`: panel, datos editables y página de inicio.
+- `src/iconos.ts`: íconos de marcas, generado con `node scripts/iconos.mjs` (Simple Icons, CC0).
 - `container/`: servidor de descargas con yt-dlp y ffmpeg que corre en Cloudflare Containers.
 - `schema.sql`: tablas de la base de datos D1 `marea`.
+- Imágenes del panel: bucket R2 `zair-imagenes`.
+
+## Agregar un programa nuevo
+
+1. Sumarlo en `PROGRAMAS` dentro de `src/contenido.ts` (ruta, si pide contraseña y nombre).
+2. Agregar sus archivos en `public/<programa>/` y sus rutas en `ESTATICOS` de `src/index.ts`.
+3. Aparece solo en el panel, en la sección Programas, para mostrarlo u ocultarlo.
 
 ## Cómo funciona el acceso
 

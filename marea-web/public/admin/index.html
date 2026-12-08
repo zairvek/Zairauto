@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Editar página</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0b0d14" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f5f7fa" media="(prefers-color-scheme: light)">
+  <link rel="icon" href="/marea.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="/admin/admin.css">
+  <script src="/admin/admin.js" defer></script>
+</head>
+<body>
+  <header class="barra-superior">
+    <div class="barra-superior-interior">
+      <span class="titulo-panel">Editar página</span>
+      <a class="enlace-barra" href="/" target="_blank" rel="noopener">Ver página</a>
+    </div>
+  </header>
+
+  <main id="cargando" class="vista" aria-busy="true"></main>
+
+  <!-- Si este navegador todavía no entró -->
+  <main id="acceso" class="vista vista-centrada" hidden>
+    <form id="form-codigo" class="tarjeta formulario-codigo" autocomplete="off" novalidate>
+      <label for="codigo" class="etiqueta-acceso">Contraseña</label>
+      <input id="codigo" class="campo campo-codigo" inputmode="text" maxlength="9"
+             autocapitalize="characters" spellcheck="false" required>
+      <button class="boton boton-principal boton-ancho" type="submit">Entrar</button>
+      <p id="error-codigo" class="aviso aviso-error" role="alert" hidden></p>
+    </form>
+  </main>
+
+  <main id="sin-permiso" class="vista vista-centrada" hidden>
+    <p class="aviso-grande">Esta cuenta no puede editar la página</p>
+  </main>
+
+  <!-- Editor -->
+  <main id="editor" class="vista" hidden>
+    <form id="form-editor" novalidate>
+
+      <section class="tarjeta seccion" aria-labelledby="t-perfil">
+        <h2 id="t-perfil">Perfil</h2>
+
+        <div class="campo-grupo">
+          <span class="etiqueta">Banner</span>
+          <div class="vista-banner" id="vista-banner"><img id="img-banner" alt="" hidden></div>
+          <div class="fila-botones">
+            <label class="boton boton-secundario boton-archivo">
+              <input type="file" accept="image/*" id="subir-banner" class="visualmente-oculto">Subir banner
+            </label>
+            <button type="button" class="boton boton-fantasma" id="quitar-banner">Quitar</button>
+          </div>
+          <p class="ayuda">Se ve ancho arriba de todo. Mejor una imagen horizontal</p>
+        </div>
+
+        <div class="campo-grupo">
+          <span class="etiqueta">Foto</span>
+          <div class="fila-foto">
+            <div class="vista-foto" id="vista-foto"><img id="img-foto" alt="" hidden></div>
+            <div class="fila-botones">
+              <label class="boton boton-secundario boton-archivo">
+                <input type="file" accept="image/*" id="subir-foto" class="visualmente-oculto">Subir foto
+              </label>
+              <button type="button" class="boton boton-fantasma" id="quitar-foto">Quitar</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="campo-grupo">
+          <label class="etiqueta" for="nombre">Nombre</label>
+          <input class="campo" id="nombre" maxlength="60" required>
+        </div>
+
+        <div class="campo-grupo">
+          <label class="etiqueta" for="sobre-mi">Sobre ti</label>
+          <textarea class="campo area" id="sobre-mi" maxlength="600" rows="4"></textarea>
+        </div>
+      </section>
+
+      <section class="tarjeta seccion" aria-labelledby="t-redes">
+        <h2 id="t-redes">Redes</h2>
+        <p class="ayuda">Pega el enlace de tu perfil. El ícono se pone solo para TikTok, YouTube, Instagram, X, Twitch, Kick y otras</p>
+        <div class="lista" id="lista-redes"></div>
+        <button type="button" class="boton boton-secundario" id="agregar-red">Agregar red</button>
+      </section>
+
+      <section class="tarjeta seccion" aria-labelledby="t-discord">
+        <h2 id="t-discord">Discord</h2>
+        <div class="campo-grupo">
+          <label class="etiqueta" for="discord-invitacion">Enlace de invitación</label>
+          <input class="campo" id="discord-invitacion" inputmode="url" placeholder="https://discord.gg/" spellcheck="false">
+          <p class="ayuda">En Discord: toca el nombre de tu servidor, luego "Invitar", y en la configuración del enlace elige que no caduque nunca</p>
+        </div>
+        <div class="campo-grupo">
+          <label class="etiqueta" for="discord-texto">Texto (opcional)</label>
+          <textarea class="campo area" id="discord-texto" maxlength="200" rows="2"></textarea>
+        </div>
+      </section>
+
+      <section class="tarjeta seccion" aria-labelledby="t-donaciones">
+        <h2 id="t-donaciones">Donaciones</h2>
+        <div class="campo-grupo">
+          <label class="etiqueta" for="donaciones-texto">Texto (opcional)</label>
+          <textarea class="campo area" id="donaciones-texto" maxlength="400" rows="2"></textarea>
+        </div>
+        <span class="etiqueta">Botones</span>
+        <p class="ayuda">Por ejemplo tu enlace de PayPal, Cash App o Ko-fi</p>
+        <div class="lista" id="lista-donaciones"></div>
+        <button type="button" class="boton boton-secundario" id="agregar-donacion">Agregar botón</button>
+      </section>
+
+      <section class="tarjeta seccion" aria-labelledby="t-programas">
+        <h2 id="t-programas">Programas</h2>
+        <div id="lista-programas" class="lista-programas"></div>
+      </section>
+
+      <p class="ayuda ayuda-final">Lo que dejes vacío no aparece en la página</p>
+    </form>
+  </main>
+
+  <div class="barra-guardar" id="barra-guardar" hidden>
+    <div class="barra-guardar-interior">
+      <p id="estado" class="estado" role="status"></p>
+      <button type="submit" form="form-editor" class="boton boton-principal" id="guardar" disabled>Guardar cambios</button>
+    </div>
+  </div>
+
+  <template id="plantilla-red">
+    <div class="fila-lista">
+      <input class="campo campo-url" data-campo="url" inputmode="url" placeholder="https://" spellcheck="false" aria-label="Enlace">
+      <input class="campo campo-nombre" data-campo="nombre" maxlength="40" placeholder="Nombre (opcional)" aria-label="Nombre">
+      <button type="button" class="boton boton-fantasma boton-quitar" aria-label="Quitar">Quitar</button>
+    </div>
+  </template>
+
+  <template id="plantilla-programa">
+    <div class="programa-admin">
+      <label class="interruptor">
+        <input type="checkbox" data-campo="visible">
+        <span class="interruptor-pista" aria-hidden="true"></span>
+        <span class="interruptor-texto">Mostrar en la página</span>
+      </label>
+      <div class="campo-grupo">
+        <label class="etiqueta">Nombre<input class="campo" data-campo="nombre" maxlength="40"></label>
+      </div>
+      <div class="campo-grupo">
+        <label class="etiqueta">Descripción (opcional)<input class="campo" data-campo="descripcion" maxlength="160"></label>
+      </div>
+    </div>
+  </template>
+</body>
+</html>

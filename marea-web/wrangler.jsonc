@@ -15,6 +15,9 @@
     { "binding": "DB", "database_name": "marea", "database_id": "4555fd2a-1774-43b2-9e32-63e7c287efbd" }
   ],
 
+  // Fotos y banner que se suben desde /admin.
+  "r2_buckets": [{ "binding": "IMAGENES", "bucket_name": "zair-imagenes" }],
+
   // Contenedor con yt-dlp y ffmpeg. Necesita el plan de pago de Workers.
   "containers": [
     {
@@ -38,7 +41,7 @@
     "DISCORD_APP_ID": "1579714286694043721",
     // Id del servidor de Discord donde funciona /codigo. Vacío = cualquiera donde esté el bot.
     "DISCORD_SERVIDOR": "1565527817939063014",
-    // Invitación al Discord que se muestra en la pantalla de acceso.
-    "DISCORD_INVITACION": ""
+    // Cuentas de Discord que pueden entrar a /admin (separadas por coma). La del dueño de Zair.
+    "ADMIN_DISCORD_IDS": "233750786167930880"
   }
 }

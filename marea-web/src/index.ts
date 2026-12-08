@@ -3,13 +3,31 @@ import mareaHtml from "../public/marea/index.html";
 import mareaCss from "../public/marea/estilo.css";
 import mareaJs from "../public/marea/app.js";
 import iconoSvg from "../public/marea.svg";
+import sitioCss from "../public/sitio.css";
+import adminHtml from "../public/admin/index.html";
+import adminCss from "../public/admin/admin.css";
+import adminJs from "../public/admin/admin.js";
+import { apiAdmin, imagen } from "./admin";
+import {
+  COOKIE,
+  COOKIE_VIDA,
+  aleatorio,
+  dispositivoActual,
+  esAdmin,
+  hexABytes,
+  json,
+  sha256,
+} from "./comun";
+import { leerContenido } from "./contenido";
+import { infoDiscord, paginaInicio } from "./inicio";
 
 /**
- * Marea: descargar videos y audio pegando un enlace.
+ * Página personal con programas protegidos por contraseña.
  *
- * - El bot de Discord (/codigo) entrega un código que sirve una sola vez.
- * - Al canjearlo, este navegador queda recordado con una cookie y no vuelve a pedir código.
- * - Las descargas las hace un contenedor con yt-dlp; este Worker solo deja pasar a quien tiene acceso.
+ * - /         Inicio: perfil, Discord, donaciones y programas. Se edita en /admin.
+ * - /marea    Marea: descargar video o audio de un enlace (contenedor con yt-dlp).
+ * - /discord  Bot de Discord: /codigo entrega una contraseña que sirve una sola vez.
+ *             Al usarla, el navegador queda recordado con una cookie.
  */
 
 // Los tipos de Env (DB, DESCARGAS y las variables) los genera `wrangler types`
@@ -20,8 +38,6 @@ export class Descargas extends Container {
   sleepAfter = "15m";
 }
 
-const COOKIE = "marea_dispositivo";
-const COOKIE_VIDA = 400 * 24 * 60 * 60; // el máximo que aceptan los navegadores
 const CODIGO_VIDA = 15 * 60 * 1000;
 const CODIGOS_POR_DIA = 5;
 const ALFABETO = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // sin 0/O ni 1/I/L para no confundirse
@@ -30,9 +46,13 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     try {
-      if (url.pathname === "/discord" && request.method === "POST") return await discord(request, env, url);
-      if (url.pathname.startsWith("/api/")) return await api(request, env, ctx, url);
-      return archivoEstatico(url.pathname);
+      const ruta = url.pathname;
+      if (ruta === "/discord" && request.method === "POST") return await discord(request, env, url);
+      if (ruta.startsWith("/api/admin/")) return await apiAdmin(request, env, ctx, url);
+      if (ruta.startsWith("/api/")) return await api(request, env, ctx, url);
+      if (ruta.startsWith("/img/")) return await imagen(env, ruta.slice(5));
+      if (ruta === "/" || ruta === "/index.html") return await inicio(request, env, ctx, url);
+      return archivoEstatico(ruta);
     } catch (error) {
       console.error(error);
       return json({ error: "Algo falló en el servidor" }, 500);
@@ -42,17 +62,25 @@ export default {
 
 // ---------------------------------------------------------------- Página
 
-// La página va dentro del Worker: son cuatro archivos pequeños y así no hace falta subirlos aparte.
+// Las páginas van dentro del Worker como texto: son archivos pequeños y así no hace falta subirlos aparte.
 const ESTATICOS: Record<string, [string, string]> = {
+  "/sitio.css": [sitioCss, "text/css; charset=utf-8"],
   "/marea": [mareaHtml, "text/html; charset=utf-8"],
   "/marea/estilo.css": [mareaCss, "text/css; charset=utf-8"],
   "/marea/app.js": [mareaJs, "text/javascript; charset=utf-8"],
   "/marea.svg": [iconoSvg, "image/svg+xml"],
+  "/admin": [adminHtml, "text/html; charset=utf-8"],
+  "/admin/admin.css": [adminCss, "text/css; charset=utf-8"],
+  "/admin/admin.js": [adminJs, "text/javascript; charset=utf-8"],
+};
+
+const SEGURIDAD = {
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "X-Frame-Options": "DENY",
 };
 
 function archivoEstatico(ruta: string): Response {
-  // Mientras no esté la página de inicio, la raíz lleva a Marea.
-  if (ruta === "/" || ruta === "/index.html") return new Response(null, { status: 302, headers: { Location: "/marea" } });
   const limpia = ruta.length > 1 && ruta.endsWith("/") ? ruta.slice(0, -1) : ruta;
   const archivo = ESTATICOS[limpia];
   if (!archivo) return new Response("No existe", { status: 404 });
@@ -61,9 +89,16 @@ function archivoEstatico(ruta: string): Response {
     headers: {
       "Content-Type": archivo[1],
       "Cache-Control": esHtml ? "no-cache" : "public, max-age=300",
-      "X-Content-Type-Options": "nosniff",
-      "Referrer-Policy": "no-referrer",
+      ...SEGURIDAD,
     },
+  });
+}
+
+async function inicio(request: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
+  const [contenido, dispositivo] = await Promise.all([leerContenido(env), dispositivoActual(request, env, ctx)]);
+  const discordVivo = contenido.discord.invitacion ? await infoDiscord(contenido.discord.invitacion, ctx) : null;
+  return new Response(paginaInicio(contenido, discordVivo, esAdmin(env, dispositivo), url.origin), {
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache", ...SEGURIDAD },
   });
 }
 
@@ -76,10 +111,7 @@ async function api(request: Request, env: Env, ctx: ExecutionContext, url: URL):
 
   if (ruta === "/api/yo" && request.method === "GET") {
     const dispositivo = await dispositivoActual(request, env, ctx);
-    return json({
-      dentro: Boolean(dispositivo),
-      invitacion: env.DISCORD_INVITACION || null,
-    });
+    return json({ dentro: Boolean(dispositivo), admin: esAdmin(env, dispositivo) });
   }
 
   // Desde aquí todo necesita un navegador reconocido.
@@ -157,25 +189,6 @@ async function canjear(request: Request, env: Env): Promise<Response> {
   });
 }
 
-async function dispositivoActual(request: Request, env: Env, ctx: ExecutionContext) {
-  const token = leerCookie(request, COOKIE);
-  if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
-  const hash = await sha256(token);
-  const fila = await env.DB.prepare(
-    `SELECT discord_id, ultimo_uso FROM dispositivos WHERE token_hash = ?1 AND revocado = 0`,
-  )
-    .bind(hash)
-    .first<{ discord_id: string; ultimo_uso: number }>();
-  if (!fila) return null;
-  const ahora = Date.now();
-  if (ahora - fila.ultimo_uso > 60 * 60 * 1000) {
-    ctx.waitUntil(
-      env.DB.prepare(`UPDATE dispositivos SET ultimo_uso = ?1 WHERE token_hash = ?2`).bind(ahora, hash).run(),
-    );
-  }
-  return fila;
-}
-
 // ---------------------------------------------------------------- Bot de Discord
 
 const INTERACCION_PING = 1;
@@ -207,7 +220,7 @@ async function discord(request: Request, env: Env, url: URL): Promise<Response> 
   }
 
   if (env.DISCORD_SERVIDOR && interaccion.guild_id !== env.DISCORD_SERVIDOR) {
-    return mensajeDiscord("Este comando solo funciona en el servidor de Marea");
+    return mensajeDiscord("Este comando solo funciona en el servidor de Zair");
   }
 
   const usuario = interaccion.member?.user ?? interaccion.user;
@@ -272,37 +285,4 @@ function nuevoCodigo(): string {
 function normalizarCodigo(texto: string): string {
   // Acepta minúsculas, espacios y el guion del medio.
   return texto.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
-}
-
-function aleatorio(bytes: number): string {
-  return [...crypto.getRandomValues(new Uint8Array(bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-async function sha256(texto: string): Promise<string> {
-  const resumen = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texto));
-  return [...new Uint8Array(resumen)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-function hexABytes(hex: string): Uint8Array {
-  const limpio = hex.trim();
-  const bytes = new Uint8Array(limpio.length / 2);
-  for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(limpio.slice(i * 2, i * 2 + 2), 16);
-  return bytes;
-}
-
-function leerCookie(request: Request, nombre: string): string | null {
-  const cabecera = request.headers.get("Cookie");
-  if (!cabecera) return null;
-  for (const parte of cabecera.split(";")) {
-    const [clave, ...valor] = parte.trim().split("=");
-    if (clave === nombre) return valor.join("=");
-  }
-  return null;
-}
-
-function json(cuerpo: unknown, estado = 200, extra: Record<string, string> = {}): Response {
-  return new Response(JSON.stringify(cuerpo), {
-    status: estado,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...extra },
-  });
 }

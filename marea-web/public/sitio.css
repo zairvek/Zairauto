@@ -1,0 +1,392 @@
+/* Página de inicio. Superficies tinta y un solo acento; el color lo ponen el banner y la foto. */
+
+:root {
+  color-scheme: dark;
+  --fondo: #0b0d14;
+  --superficie: #11141c;
+  --elevado: #1a1e28;
+  --linea: rgb(238 240 245 / 0.08);
+  --linea-fuerte: rgb(238 240 245 / 0.16);
+  --texto: #eef0f5;
+  --texto-2: #a3a9b8;
+  --texto-3: #7a8296;
+  --acento: #6fd3c1;
+  --sobre-acento: #07080d;
+  --positivo: #4cc38a;
+
+  --familia: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --radio-control: 10px;
+  --radio-tarjeta: 16px;
+  --curva: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --rapido: 120ms;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --fondo: #f5f7fa;
+    --superficie: #ffffff;
+    --elevado: #eceff4;
+    --linea: rgb(17 24 39 / 0.08);
+    --linea-fuerte: rgb(17 24 39 / 0.16);
+    --texto: #111827;
+    --texto-2: #4b5565;
+    --texto-3: #6b7487;
+    --acento: #0f766e;
+    --sobre-acento: #ffffff;
+    --positivo: #16a34a;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--fondo);
+  color: var(--texto);
+  font-family: var(--familia);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.visualmente-oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.icono {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icono-marca { fill: currentColor; stroke: none; width: 16px; height: 16px; }
+
+a:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------ Estructura */
+
+.pagina {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px 20px 48px;
+}
+
+/* ------------------------------------------------------------ Portada */
+
+.banner {
+  aspect-ratio: 3 / 1;
+  border-radius: var(--radio-tarjeta);
+  overflow: hidden;
+  background: var(--elevado);
+}
+
+.banner img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.banner-vacio {
+  aspect-ratio: 5 / 1;
+  background: var(--superficie);
+  border: 1px solid var(--linea);
+}
+
+.perfil { padding: 0 4px; }
+
+.foto {
+  position: relative;
+  display: block;
+  width: 112px;
+  height: 112px;
+  margin-top: -56px;
+  margin-left: 16px;
+  border-radius: 50%;
+  border: 4px solid var(--fondo);
+  background: var(--elevado);
+  object-fit: cover;
+}
+
+.foto-inicial {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 40px;
+  font-weight: 500;
+  color: var(--texto-2);
+}
+
+h1 {
+  margin: 12px 0 0;
+  font-size: 32px;
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.sobre-mi {
+  margin: 8px 0 0;
+  max-width: 60ch;
+  color: var(--texto-2);
+  white-space: pre-line;
+}
+
+.redes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.red {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--texto-2);
+  text-decoration: none;
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-control);
+  transition: color var(--rapido) var(--curva), background-color var(--rapido) var(--curva),
+    border-color var(--rapido) var(--curva);
+}
+
+.red:hover { color: var(--texto); background: var(--superficie); border-color: var(--linea-fuerte); }
+
+/* ------------------------------------------------------------ Secciones */
+
+.contenido {
+  display: grid;
+  gap: 40px;
+  margin-top: 40px;
+}
+
+.tarjeta {
+  background: var(--superficie);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-tarjeta);
+}
+
+.titulo-seccion {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.3;
+  font-weight: 500;
+}
+
+.texto-seccion {
+  margin: 4px 0 0;
+  max-width: 60ch;
+  color: var(--texto-2);
+  white-space: pre-line;
+}
+
+.boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 20px;
+  font-weight: 500;
+  text-decoration: none;
+  border: 1px solid transparent;
+  border-radius: var(--radio-control);
+  transition: background-color var(--rapido) var(--curva), border-color var(--rapido) var(--curva),
+    transform var(--rapido) var(--curva);
+}
+
+.boton:active { transform: scale(0.98); }
+
+.boton-principal { color: var(--sobre-acento); background: var(--acento); }
+.boton-principal:hover { background: color-mix(in srgb, var(--acento) 88%, var(--texto)); }
+
+.boton-secundario { color: var(--texto); background: var(--elevado); border-color: var(--linea); }
+.boton-secundario:hover { border-color: var(--linea-fuerte); }
+
+/* Discord */
+
+.discord { padding: 20px; }
+
+.discord-cabeza {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.discord-icono {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  border-radius: 16px;
+  background: var(--elevado);
+  object-fit: cover;
+}
+
+.discord-icono-vacio {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--texto-2);
+}
+
+.discord-icono-vacio .icono-marca { width: 24px; height: 24px; }
+
+.discord-datos { min-width: 0; }
+
+.etiqueta-seccion {
+  margin: 0;
+  font-size: 13px;
+  color: var(--texto-3);
+}
+
+.discord h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.discord-cuentas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 4px 0 0;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--texto-3);
+}
+
+.en-linea { display: inline-flex; align-items: center; gap: 6px; }
+
+.punto {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--positivo);
+}
+
+.discord .texto-seccion { margin-top: 16px; }
+.discord .boton { margin-top: 20px; }
+
+/* Donaciones */
+
+.donaciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* Programas */
+
+.programas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.programa {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  color: var(--texto);
+  text-decoration: none;
+  transition: border-color var(--rapido) var(--curva), background-color var(--rapido) var(--curva);
+}
+
+.programa:hover { border-color: var(--linea-fuerte); }
+
+.programa-icono {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--radio-control);
+  background: var(--elevado);
+  color: var(--acento);
+  font-weight: 500;
+}
+
+.programa-icono .icono { width: 22px; height: 22px; stroke-width: 2; }
+
+.programa-texto { display: grid; min-width: 0; flex: 1; }
+.programa-nombre { font-weight: 500; }
+.programa-descripcion { font-size: 14px; color: var(--texto-3); }
+
+.programa-candado { display: inline-flex; color: var(--texto-3); }
+.programa-candado .icono { width: 16px; height: 16px; }
+
+.programa-flecha { color: var(--texto-3); transition: color var(--rapido) var(--curva); }
+.programa:hover .programa-flecha { color: var(--texto); }
+
+/* ------------------------------------------------------------ Pie y edición */
+
+.pie {
+  margin-top: 64px;
+  font-size: 13px;
+  color: var(--texto-3);
+}
+
+.editar {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--fondo);
+  background: var(--texto);
+  border-radius: var(--radio-control);
+  text-decoration: none;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.24);
+}
+
+.editar .icono { width: 16px; height: 16px; }
+
+/* Para que el botón de editar no tape el final de la página. */
+.con-editar .pagina { padding-bottom: 96px; }
+
+/* ------------------------------------------------------------ Celulares */
+
+@media (max-width: 520px) {
+  .pagina { padding: 12px 16px 40px; }
+  .banner { aspect-ratio: 2 / 1; }
+  .banner-vacio { aspect-ratio: 4 / 1; }
+  .foto { width: 96px; height: 96px; margin-top: -48px; margin-left: 12px; }
+  h1 { font-size: 28px; }
+  .discord .boton { width: 100%; }
+  .donaciones .boton { flex: 1 1 140px; }
+}
