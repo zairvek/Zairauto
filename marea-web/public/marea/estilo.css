@@ -85,7 +85,45 @@ body {
   height: 64px;
   display: flex;
   align-items: center;
+  justify-content: space-between;
 }
+
+.enlace-cabecera {
+  font-size: 15px;
+  color: var(--texto-2);
+  text-decoration: none;
+  border-radius: 4px;
+  transition: color var(--rapido) var(--curva);
+}
+
+.enlace-cabecera:hover { color: var(--texto); }
+.enlace-cabecera:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+
+/* Acceso: una tarjeta pequeña, sola, un poco arriba del centro. */
+.vista-acceso {
+  min-height: calc(100vh - 64px - 96px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 0;
+}
+
+.vista-acceso .formulario-codigo {
+  width: 100%;
+  max-width: 360px;
+  margin-bottom: 64px;
+}
+
+.etiqueta-acceso {
+  display: block;
+  margin: 0 0 12px;
+  font-size: 20px;
+  font-weight: 500;
+  color: var(--texto);
+}
+
+.vista-acceso .campo { width: 100%; }
+.vista-acceso .boton-ancho { margin-top: 12px; }
 
 .marca {
   display: inline-flex;

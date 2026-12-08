@@ -4,53 +4,40 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Marea</title>
-  <meta name="description" content="Baja videos y audio pegando un enlace">
+  <meta name="robots" content="noindex">
   <meta name="theme-color" content="#0b0d14" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#f5f7fa" media="(prefers-color-scheme: light)">
   <link rel="icon" href="/marea.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="/estilo.css">
-  <script src="/app.js" defer></script>
+  <link rel="stylesheet" href="/marea/estilo.css">
+  <script src="/marea/app.js" defer></script>
 </head>
 <body>
   <div class="pagina">
     <header class="cabecera">
-      <a class="marca" href="/" aria-label="Marea, inicio">
+      <a class="marca" href="/marea">
         <svg class="marca-ola" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M2 14c2.5 0 2.5-4 5-4s2.5 4 5 4 2.5-4 5-4 2.5 4 5 4"/>
         </svg>
         <span>Marea</span>
       </a>
+      <a class="enlace-cabecera" href="/">Inicio</a>
     </header>
 
     <!-- Mientras se revisa si este navegador ya tiene acceso -->
     <main id="cargando" class="vista" aria-busy="true"></main>
 
-    <!-- Pantalla de acceso -->
-    <main id="acceso" class="vista" hidden>
-      <h1>Baja videos y audio pegando un enlace</h1>
-      <p class="entrada-texto">
-        Para entrar necesitas un código de un solo uso. Pídelo en el Discord escribiendo
-        <span class="comando">/codigo</span>
-      </p>
-
+    <!-- Pantalla de acceso: solo pide la contraseña -->
+    <main id="acceso" class="vista vista-acceso" hidden>
       <form id="form-codigo" class="tarjeta formulario-codigo" autocomplete="off" novalidate>
-        <label for="codigo" class="etiqueta">Código de acceso</label>
-        <div class="fila-campo">
-          <input id="codigo" class="campo campo-codigo" name="codigo" inputmode="text" maxlength="9"
-                 placeholder="ABCD-EFGH" autocapitalize="characters" spellcheck="false" required>
-          <button class="boton boton-principal" type="submit">Entrar</button>
-        </div>
+        <label for="codigo" class="etiqueta-acceso">Contraseña</label>
+        <input id="codigo" class="campo campo-codigo" name="codigo" inputmode="text" maxlength="9"
+               autocapitalize="characters" spellcheck="false" required>
+        <button class="boton boton-principal boton-ancho" type="submit">Entrar</button>
         <p id="error-codigo" class="aviso aviso-error" role="alert" hidden></p>
       </form>
-
-      <a id="ir-discord" class="enlace-discreto" href="#" target="_blank" rel="noopener" hidden>Ir al Discord</a>
-
-      <p class="nota">
-        Este navegador queda recordado. Si borras sus datos o formateas la PC, tendrás que pedir otro código.
-      </p>
     </main>
 
     <!-- Pantalla de descarga -->

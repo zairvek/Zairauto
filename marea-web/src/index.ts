@@ -1,7 +1,7 @@
 import { Container, getContainer } from "@cloudflare/containers";
-import paginaHtml from "../public/index.html";
-import estiloCss from "../public/estilo.css";
-import appJs from "../public/app.js";
+import mareaHtml from "../public/marea/index.html";
+import mareaCss from "../public/marea/estilo.css";
+import mareaJs from "../public/marea/app.js";
 import iconoSvg from "../public/marea.svg";
 
 /**
@@ -44,19 +44,23 @@ export default {
 
 // La página va dentro del Worker: son cuatro archivos pequeños y así no hace falta subirlos aparte.
 const ESTATICOS: Record<string, [string, string]> = {
-  "/": [paginaHtml, "text/html; charset=utf-8"],
-  "/estilo.css": [estiloCss, "text/css; charset=utf-8"],
-  "/app.js": [appJs, "text/javascript; charset=utf-8"],
+  "/marea": [mareaHtml, "text/html; charset=utf-8"],
+  "/marea/estilo.css": [mareaCss, "text/css; charset=utf-8"],
+  "/marea/app.js": [mareaJs, "text/javascript; charset=utf-8"],
   "/marea.svg": [iconoSvg, "image/svg+xml"],
 };
 
 function archivoEstatico(ruta: string): Response {
-  const archivo = ESTATICOS[ruta === "/index.html" ? "/" : ruta];
+  // Mientras no esté la página de inicio, la raíz lleva a Marea.
+  if (ruta === "/" || ruta === "/index.html") return new Response(null, { status: 302, headers: { Location: "/marea" } });
+  const limpia = ruta.length > 1 && ruta.endsWith("/") ? ruta.slice(0, -1) : ruta;
+  const archivo = ESTATICOS[limpia];
   if (!archivo) return new Response("No existe", { status: 404 });
+  const esHtml = archivo[1].startsWith("text/html");
   return new Response(archivo[0], {
     headers: {
       "Content-Type": archivo[1],
-      "Cache-Control": ruta === "/" ? "no-cache" : "public, max-age=300",
+      "Cache-Control": esHtml ? "no-cache" : "public, max-age=300",
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
     },
@@ -80,7 +84,7 @@ async function api(request: Request, env: Env, ctx: ExecutionContext, url: URL):
 
   // Desde aquí todo necesita un navegador reconocido.
   const dispositivo = await dispositivoActual(request, env, ctx);
-  if (!dispositivo) return json({ error: "Necesitas un código para entrar" }, 401);
+  if (!dispositivo) return json({ error: "Necesitas la contraseña para entrar" }, 401);
 
   const contenedor = servidorDeDescargas(env);
   if (!contenedor) return json({ error: "El servidor de descargas todavía no está activo" }, 503);
@@ -126,7 +130,7 @@ async function canjear(request: Request, env: Env): Promise<Response> {
   } catch {
     // cuerpo vacío o mal formado: se trata como código inválido
   }
-  if (codigo.length !== 8) return json({ error: "El código tiene 8 letras y números" }, 400);
+  if (codigo.length !== 8) return json({ error: "La contraseña tiene 8 letras y números" }, 400);
 
   const ahora = Date.now();
   // Marca el código como usado en la misma operación que lo valida, así no se puede usar dos veces.
@@ -138,7 +142,7 @@ async function canjear(request: Request, env: Env): Promise<Response> {
     .bind(ahora, await sha256(codigo))
     .first<{ discord_id: string }>();
 
-  if (!fila) return json({ error: "Ese código no sirve. Puede que ya se haya usado o que haya vencido" }, 400);
+  if (!fila) return json({ error: "Esa contraseña no sirve" }, 400);
 
   const token = aleatorio(32);
   await env.DB.prepare(
@@ -216,7 +220,7 @@ async function discord(request: Request, env: Env, url: URL): Promise<Response> 
     .bind(usuario.id, ahora - 24 * 60 * 60 * 1000)
     .first<{ n: number }>();
   if ((recientes?.n ?? 0) >= CODIGOS_POR_DIA) {
-    return mensajeDiscord(`Ya pediste ${CODIGOS_POR_DIA} códigos en las últimas 24 horas. Prueba mañana`);
+    return mensajeDiscord(`Ya pediste ${CODIGOS_POR_DIA} contraseñas en las últimas 24 horas. Prueba mañana`);
   }
 
   const codigo = nuevoCodigo();
@@ -233,8 +237,8 @@ async function discord(request: Request, env: Env, url: URL): Promise<Response> 
 
   const legible = `${codigo.slice(0, 4)}-${codigo.slice(4)}`;
   return mensajeDiscord(
-    `Tu código de Marea: **${legible}**\n` +
-      `Ponlo en ${url.origin} en los próximos 15 minutos. Sirve una sola vez y deja recordado ese navegador.`,
+    `Tu contraseña de Marea: **${legible}**\n` +
+      `Ponla en ${url.origin}/marea en los próximos 15 minutos. Sirve una sola vez y deja recordado ese navegador.`,
   );
 }
 

@@ -23,7 +23,7 @@ async function pedir(ruta, opciones = {}) {
   }
   if (respuesta.status === 401) {
     mostrar("acceso");
-    throw new Error(datos.error || "Necesitas un código para entrar");
+    throw new Error(datos.error || "Necesitas la contraseña para entrar");
   }
   if (!respuesta.ok) throw new Error(datos.error || "Algo falló. Prueba otra vez");
   return datos;
@@ -40,10 +40,6 @@ function aviso(elemento, texto, esError = false) {
 async function iniciar() {
   try {
     const yo = await pedir("/api/yo");
-    if (yo.invitacion) {
-      $("ir-discord").href = yo.invitacion;
-      $("ir-discord").hidden = false;
-    }
     mostrar(yo.dentro ? "descarga" : "acceso");
     if (yo.dentro) {
       const desdeEnlace = new URLSearchParams(location.search).get("url");
@@ -70,7 +66,7 @@ $("form-codigo").addEventListener("submit", async (evento) => {
   const boton = evento.submitter || evento.target.querySelector("button");
   const codigo = $("codigo").value;
   if (codigo.replace(/[^A-Z0-9]/gi, "").length !== 8) {
-    aviso($("error-codigo"), "El código tiene 8 letras y números", true);
+    aviso($("error-codigo"), "La contraseña tiene 8 letras y números", true);
     return;
   }
   boton.disabled = true;
