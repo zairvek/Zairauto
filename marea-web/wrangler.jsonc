@@ -9,7 +9,7 @@
   "preview_urls": false,
 
   // La página (public/) va dentro del Worker como texto.
-  "rules": [{ "type": "Text", "globs": ["**/*.html", "**/*.css", "**/public/**/*.js", "**/*.svg"], "fallthrough": true }],
+  "rules": [{ "type": "Text", "globs": ["**/*.html", "**/*.css", "**/public/*.js", "**/public/**/*.js", "**/*.svg"], "fallthrough": true }],
 
   "d1_databases": [
     { "binding": "DB", "database_name": "marea", "database_id": "4555fd2a-1774-43b2-9e32-63e7c287efbd" }

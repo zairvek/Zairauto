@@ -55,27 +55,28 @@ async function iniciar() {
 
 // ------------------------------------------------------------ Código de acceso
 
-$("codigo").addEventListener("input", (evento) => {
-  const limpio = evento.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
-  evento.target.value = limpio.length > 4 ? `${limpio.slice(0, 4)}-${limpio.slice(4)}` : limpio;
-  aviso($("error-codigo"), "");
-});
+const campoCodigo = casillas($("codigo"));
+
+$("codigo").addEventListener("input", () => aviso($("error-codigo"), ""));
 
 $("form-codigo").addEventListener("submit", async (evento) => {
   evento.preventDefault();
   const boton = evento.submitter || evento.target.querySelector("button");
   const codigo = $("codigo").value;
-  if (codigo.replace(/[^A-Z0-9]/gi, "").length !== 8) {
+  if (codigo.length !== 8) {
+    campoCodigo.error();
     aviso($("error-codigo"), "La contraseña tiene 8 letras y números", true);
+    $("codigo").focus();
     return;
   }
   boton.disabled = true;
   try {
     await pedir("/api/canjear", { method: "POST", body: JSON.stringify({ codigo }) });
-    $("codigo").value = "";
+    campoCodigo.vaciar();
     mostrar("descarga");
     $("enlace").focus();
   } catch (error) {
+    campoCodigo.error();
     aviso($("error-codigo"), error.message, true);
   } finally {
     boton.disabled = false;

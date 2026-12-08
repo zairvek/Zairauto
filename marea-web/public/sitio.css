@@ -13,6 +13,8 @@
   --acento: #6fd3c1;
   --sobre-acento: #07080d;
   --positivo: #4cc38a;
+  --luz: rgb(238 240 245 / 0.06);
+  --luz-borde: rgb(238 240 245 / 0.28);
 
   --familia: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
@@ -20,6 +22,7 @@
   --radio-tarjeta: 16px;
   --curva: cubic-bezier(0.2, 0.7, 0.2, 1);
   --rapido: 120ms;
+  --normal: 240ms;
 }
 
 @media (prefers-color-scheme: light) {
@@ -36,6 +39,8 @@
     --acento: #0f766e;
     --sobre-acento: #ffffff;
     --positivo: #16a34a;
+    --luz: rgb(17 24 39 / 0.035);
+    --luz-borde: rgb(17 24 39 / 0.22);
   }
 }
 
@@ -81,10 +86,72 @@ a:focus-visible {
 
 /* ------------------------------------------------------------ Estructura */
 
+/* La página llena al menos la pantalla, así el nombre del pie siempre queda abajo del todo. */
 .pagina {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100svh;
   max-width: 720px;
   margin: 0 auto;
-  padding: 16px 20px 48px;
+  padding: 16px 20px 0;
+}
+
+/* ------------------------------------------------------------ Entrada
+   Cada bloque aparece un poco después del anterior: sube 8px y pasa de borroso a nítido. */
+
+@media (prefers-reduced-motion: no-preference) {
+  .aparecer {
+    animation: aparecer 640ms var(--curva) both;
+    animation-delay: calc(var(--orden, 0) * 70ms + 40ms);
+  }
+}
+
+@keyframes aparecer {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(8px);
+  }
+}
+
+/* ------------------------------------------------------------ Luz que sigue al puntero
+   Un brillo suave dentro de la tarjeta y el borde que se enciende cerca del puntero. */
+
+.foco {
+  position: relative;
+  isolation: isolate;
+}
+
+.foco::before,
+.foco::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--normal) var(--curva);
+}
+
+.foco::before {
+  z-index: -1;
+  background: radial-gradient(320px circle at var(--x, 50%) var(--y, 50%), var(--luz), transparent 70%);
+}
+
+.foco::after {
+  inset: -1px;
+  padding: 1px;
+  background: radial-gradient(200px circle at var(--x, 50%) var(--y, 50%), var(--luz-borde), transparent 70%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .foco:hover::before,
+  .foco:hover::after { opacity: 1; }
 }
 
 /* ------------------------------------------------------------ Portada */
@@ -103,10 +170,16 @@ a:focus-visible {
   object-fit: cover;
 }
 
+/* Sin banner: una trama de puntos que se desvanece hacia los bordes. */
 .banner-vacio {
   aspect-ratio: 5 / 1;
-  background: var(--superficie);
   border: 1px solid var(--linea);
+  background-color: var(--superficie);
+  background-image:
+    radial-gradient(ellipse at 50% 40%, transparent 20%, var(--superficie) 78%),
+    radial-gradient(var(--linea-fuerte) 1px, transparent 1.5px);
+  background-size: 100% 100%, 16px 16px;
+  background-position: 0 0, 8px 8px;
 }
 
 .perfil { padding: 0 4px; }
@@ -137,8 +210,8 @@ h1 {
   margin: 12px 0 0;
   font-size: 32px;
   line-height: 1.2;
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 .sobre-mi {
@@ -148,32 +221,97 @@ h1 {
   white-space: pre-line;
 }
 
+/* ------------------------------------------------------------ Redes
+   Una tarjeta por red: ícono, nombre, usuario y el logo grande de fondo. */
+
 .redes {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  margin: 20px 0 0;
+  margin: 24px 0 0;
   padding: 0;
   list-style: none;
 }
 
 .red {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 36px;
-  padding: 0 12px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--texto-2);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 112px;
+  padding: 14px;
+  overflow: hidden;
+  color: var(--texto);
   text-decoration: none;
+  background: var(--superficie);
   border: 1px solid var(--linea);
-  border-radius: var(--radio-control);
-  transition: color var(--rapido) var(--curva), background-color var(--rapido) var(--curva),
-    border-color var(--rapido) var(--curva);
+  border-radius: 14px;
+  transition: border-color var(--rapido) var(--curva), transform var(--rapido) var(--curva);
 }
 
-.red:hover { color: var(--texto); background: var(--superficie); border-color: var(--linea-fuerte); }
+.red:hover { border-color: var(--linea-fuerte); }
+.red:active { transform: scale(0.98); }
+
+.red-cabeza {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: auto;
+  padding-bottom: 16px;
+}
+
+.red-icono {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radio-control);
+  background: var(--elevado);
+}
+
+.red-icono .icono { width: 18px; height: 18px; }
+
+.red-flecha {
+  width: 16px;
+  height: 16px;
+  color: var(--texto-3);
+  transition: color var(--rapido) var(--curva), transform var(--normal) var(--curva);
+}
+
+.red:hover .red-flecha { color: var(--texto); transform: translate(2px, -2px); }
+
+.red-nombre {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.red-usuario {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--texto-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.red-fondo {
+  position: absolute;
+  right: -18px;
+  bottom: -22px;
+  z-index: -1;
+  color: var(--texto);
+  opacity: 0.05;
+  transform: rotate(-12deg);
+  transition: opacity var(--normal) var(--curva), transform var(--normal) var(--curva);
+}
+
+.red-fondo .icono { width: 88px; height: 88px; }
+
+.red:hover .red-fondo { opacity: 0.09; transform: rotate(-6deg) translateY(-2px); }
 
 /* ------------------------------------------------------------ Secciones */
 
@@ -270,18 +408,36 @@ h1 {
   overflow-wrap: anywhere;
 }
 
-.discord-cuentas {
+/* Cifras del servidor: el número grande y debajo qué es. */
+.cifras {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin: 4px 0 0;
-  font-family: var(--mono);
+  gap: 40px;
+  margin: 20px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--linea);
+}
+
+.cifra {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.cifra dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 13px;
-  font-variant-numeric: tabular-nums;
   color: var(--texto-3);
 }
 
-.en-linea { display: inline-flex; align-items: center; gap: 6px; }
+.cifra dd {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
 
 .punto {
   width: 8px;
@@ -306,7 +462,7 @@ h1 {
 
 .programas {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 12px;
   margin-top: 16px;
 }
@@ -318,7 +474,7 @@ h1 {
   padding: 16px;
   color: var(--texto);
   text-decoration: none;
-  transition: border-color var(--rapido) var(--curva), background-color var(--rapido) var(--curva);
+  transition: border-color var(--rapido) var(--curva);
 }
 
 .programa:hover { border-color: var(--linea-fuerte); }
@@ -345,21 +501,53 @@ h1 {
 .programa-candado { display: inline-flex; color: var(--texto-3); }
 .programa-candado .icono { width: 16px; height: 16px; }
 
-.programa-flecha { color: var(--texto-3); transition: color var(--rapido) var(--curva); }
-.programa:hover .programa-flecha { color: var(--texto); }
+.programa-flecha {
+  color: var(--texto-3);
+  transition: color var(--rapido) var(--curva), transform var(--normal) var(--curva);
+}
 
-/* ------------------------------------------------------------ Pie y edición */
+.programa:hover .programa-flecha { color: var(--texto); transform: translate(2px, -2px); }
+
+/* ------------------------------------------------------------ Pie
+   El nombre en grande, cortado abajo y desvaneciéndose en el fondo. */
 
 .pie {
-  margin-top: 64px;
+  margin-top: auto;
+  padding-top: 72px;
+  container-type: inline-size;
+  overflow: hidden;
+}
+
+.pie-texto {
+  margin: 0;
   font-size: 13px;
   color: var(--texto-3);
 }
+
+.pie-marca {
+  width: max-content;
+  margin: 8px 0 0;
+  font-size: 18vw;
+  font-size: min(calc(100cqi / (var(--letras) * 0.58)), 220px);
+  font-weight: 600;
+  line-height: 0.8;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--texto) 14%, var(--fondo));
+  -webkit-mask-image: linear-gradient(to bottom, #000 25%, transparent 92%);
+  mask-image: linear-gradient(to bottom, #000 25%, transparent 92%);
+  user-select: none;
+  /* Baja un poco para que el borde inferior de la página la corte. */
+  margin-bottom: -0.08em;
+}
+
+/* ------------------------------------------------------------ Botón de editar (solo para ti) */
 
 .editar {
   position: fixed;
   right: 16px;
   bottom: 16px;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -376,17 +564,17 @@ h1 {
 
 .editar .icono { width: 16px; height: 16px; }
 
-/* Para que el botón de editar no tape el final de la página. */
-.con-editar .pagina { padding-bottom: 96px; }
-
 /* ------------------------------------------------------------ Celulares */
 
-@media (max-width: 520px) {
-  .pagina { padding: 12px 16px 40px; }
+@media (max-width: 560px) {
+  .pagina { padding: 12px 16px 0; }
   .banner { aspect-ratio: 2 / 1; }
   .banner-vacio { aspect-ratio: 4 / 1; }
   .foto { width: 96px; height: 96px; margin-top: -48px; margin-left: 12px; }
   h1 { font-size: 28px; }
+  .redes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .red { min-height: 104px; padding: 12px; }
   .discord .boton { width: 100%; }
+  .cifras { gap: 32px; }
   .donaciones .boton { flex: 1 1 140px; }
 }

@@ -122,8 +122,7 @@ body {
   color: var(--texto);
 }
 
-.vista-acceso .campo { width: 100%; }
-.vista-acceso .boton-ancho { margin-top: 12px; }
+.vista-acceso .boton-ancho { margin-top: 16px; }
 
 .marca {
   display: inline-flex;
@@ -232,13 +231,6 @@ h1 {
 .campo::placeholder { color: var(--texto-3); }
 .campo:hover { border-color: var(--linea-fuerte); }
 .campo:focus { outline: none; border-color: var(--acento); box-shadow: 0 0 0 3px var(--foco); }
-
-.campo-codigo {
-  font-family: var(--mono);
-  font-size: 18px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
 
 .campo-con-boton {
   position: relative;

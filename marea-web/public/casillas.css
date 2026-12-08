@@ -1,0 +1,88 @@
+/* Contraseña en casillas: cuatro, un guion y cuatro. Usa los tonos de la página que la carga. */
+
+.casillas {
+  position: relative;
+}
+
+/* El campo de verdad queda encima, invisible: recibe el toque, el teclado y lo que se pega. */
+.casillas-entrada {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 16px;
+  color: transparent;
+  caret-color: transparent;
+  background: transparent;
+  opacity: 0;
+  cursor: text;
+}
+
+.casillas-fila {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) 12px repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: 6px;
+}
+
+.casilla {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 52px;
+  font-family: var(--mono);
+  font-size: 20px;
+  font-weight: 500;
+  color: var(--texto);
+  background: var(--elevado);
+  border: 1px solid var(--linea);
+  border-radius: 8px;
+  transition: border-color var(--rapido) var(--curva), box-shadow var(--rapido) var(--curva);
+}
+
+.casillas:hover .casilla { border-color: var(--linea-fuerte); }
+
+.casilla.activa {
+  border-color: var(--acento);
+  box-shadow: 0 0 0 3px var(--foco);
+}
+
+.casilla.seleccionada {
+  background: color-mix(in srgb, var(--acento) 20%, var(--elevado));
+  box-shadow: none;
+}
+
+/* Cursor de mentira en la casilla que sigue. */
+.casilla.activa:empty::after {
+  content: "";
+  width: 2px;
+  height: 22px;
+  border-radius: 1px;
+  background: var(--texto);
+  animation: parpadeo 1s steps(1) infinite;
+}
+
+.casillas-guion {
+  height: 2px;
+  border-radius: 1px;
+  background: var(--texto-3);
+}
+
+.casillas.con-error .casilla { border-color: var(--error); }
+.casillas.con-error .casilla.activa { box-shadow: none; }
+
+@keyframes parpadeo {
+  50% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .casilla.activa:empty::after { animation: none; }
+}
+
+@media (max-width: 360px) {
+  .casillas-fila { gap: 4px; grid-template-columns: repeat(4, minmax(0, 1fr)) 8px repeat(4, minmax(0, 1fr)); }
+  .casilla { height: 46px; font-size: 18px; }
+}

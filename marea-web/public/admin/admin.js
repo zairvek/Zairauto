@@ -67,15 +67,22 @@ async function iniciar() {
 
 // ------------------------------------------------------------ Contraseña
 
-$("codigo").addEventListener("input", (evento) => {
-  const limpio = evento.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
-  evento.target.value = limpio.length > 4 ? `${limpio.slice(0, 4)}-${limpio.slice(4)}` : limpio;
+const campoCodigo = casillas($("codigo"));
+
+$("codigo").addEventListener("input", () => {
   $("error-codigo").hidden = true;
 });
 
 $("form-codigo").addEventListener("submit", async (evento) => {
   evento.preventDefault();
   const boton = evento.target.querySelector("button");
+  if ($("codigo").value.length !== 8) {
+    campoCodigo.error();
+    $("error-codigo").textContent = "La contraseña tiene 8 letras y números";
+    $("error-codigo").hidden = false;
+    $("codigo").focus();
+    return;
+  }
   boton.disabled = true;
   try {
     await pedir("/api/canjear", {
@@ -83,9 +90,10 @@ $("form-codigo").addEventListener("submit", async (evento) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ codigo: $("codigo").value }),
     });
-    $("codigo").value = "";
+    campoCodigo.vaciar();
     await iniciar();
   } catch (error) {
+    campoCodigo.error();
     $("error-codigo").textContent = error.message;
     $("error-codigo").hidden = false;
   } finally {

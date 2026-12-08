@@ -4,6 +4,9 @@ import mareaCss from "../public/marea/estilo.css";
 import mareaJs from "../public/marea/app.js";
 import iconoSvg from "../public/marea.svg";
 import sitioCss from "../public/sitio.css";
+import sitioJs from "../public/sitio.js";
+import casillasCss from "../public/casillas.css";
+import casillasJs from "../public/casillas.js";
 import adminHtml from "../public/admin/index.html";
 import adminCss from "../public/admin/admin.css";
 import adminJs from "../public/admin/admin.js";
@@ -65,6 +68,9 @@ export default {
 // Las páginas van dentro del Worker como texto: son archivos pequeños y así no hace falta subirlos aparte.
 const ESTATICOS: Record<string, [string, string]> = {
   "/sitio.css": [sitioCss, "text/css; charset=utf-8"],
+  "/sitio.js": [sitioJs, "text/javascript; charset=utf-8"],
+  "/casillas.css": [casillasCss, "text/css; charset=utf-8"],
+  "/casillas.js": [casillasJs, "text/javascript; charset=utf-8"],
   "/marea": [mareaHtml, "text/html; charset=utf-8"],
   "/marea/estilo.css": [mareaCss, "text/css; charset=utf-8"],
   "/marea/app.js": [mareaJs, "text/javascript; charset=utf-8"],

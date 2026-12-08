@@ -11,7 +11,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="/casillas.css">
   <link rel="stylesheet" href="/admin/admin.css">
+  <script src="/casillas.js" defer></script>
   <script src="/admin/admin.js" defer></script>
 </head>
 <body>
@@ -28,8 +30,15 @@
   <main id="acceso" class="vista vista-centrada" hidden>
     <form id="form-codigo" class="tarjeta formulario-codigo" autocomplete="off" novalidate>
       <label for="codigo" class="etiqueta-acceso">Contraseña</label>
-      <input id="codigo" class="campo campo-codigo" inputmode="text" maxlength="9"
-             autocapitalize="characters" spellcheck="false" required>
+      <div class="casillas">
+        <input id="codigo" class="casillas-entrada" name="codigo" inputmode="text" autocomplete="off"
+               autocapitalize="characters" spellcheck="false" required>
+        <div class="casillas-fila" aria-hidden="true">
+          <span class="casilla"></span><span class="casilla"></span><span class="casilla"></span><span class="casilla"></span>
+          <span class="casillas-guion"></span>
+          <span class="casilla"></span><span class="casilla"></span><span class="casilla"></span><span class="casilla"></span>
+        </div>
+      </div>
       <button class="boton boton-principal boton-ancho" type="submit">Entrar</button>
       <p id="error-codigo" class="aviso aviso-error" role="alert" hidden></p>
     </form>
