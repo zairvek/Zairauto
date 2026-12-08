@@ -55,7 +55,7 @@ export default {
       if (ruta.startsWith("/api/")) return await api(request, env, ctx, url);
       if (ruta.startsWith("/img/")) return await imagen(env, ruta.slice(5));
       if (ruta === "/" || ruta === "/index.html") return await inicio(request, env, ctx, url);
-      return archivoEstatico(ruta);
+      return archivoEstatico(url);
     } catch (error) {
       console.error(error);
       return json({ error: "Algo falló en el servidor" }, 500);
@@ -86,15 +86,44 @@ const SEGURIDAD = {
   "X-Frame-Options": "DENY",
 };
 
-function archivoEstatico(ruta: string): Response {
+/** Huella corta de un texto (FNV-1a): cambia cada vez que cambia el archivo. */
+function huella(texto: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < texto.length; i++) {
+    h ^= texto.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}
+
+const VERSIONES: Record<string, string> = Object.fromEntries(
+  Object.entries(ESTATICOS)
+    .filter(([ruta]) => /\.(css|js|svg)$/.test(ruta))
+    .map(([ruta, [texto]]) => [ruta, huella(texto)]),
+);
+
+/**
+ * Pone ?v=<huella> en los enlaces a estilos y scripts propios. Así una página nueva
+ * siempre pide sus estilos nuevos y el navegador no mezcla lo nuevo con lo que tenía guardado.
+ */
+function conVersiones(html: string): string {
+  return html.replace(/(href|src)="(\/[^"?#]+\.(?:css|js|svg))"/g, (todo, atributo: string, ruta: string) =>
+    VERSIONES[ruta] ? `${atributo}="${ruta}?v=${VERSIONES[ruta]}"` : todo,
+  );
+}
+
+function archivoEstatico(url: URL): Response {
+  const ruta = url.pathname;
   const limpia = ruta.length > 1 && ruta.endsWith("/") ? ruta.slice(0, -1) : ruta;
   const archivo = ESTATICOS[limpia];
   if (!archivo) return new Response("No existe", { status: 404 });
   const esHtml = archivo[1].startsWith("text/html");
-  return new Response(archivo[0], {
+  // Con la huella correcta en la dirección, el archivo no cambia nunca y se puede guardar un año.
+  const versionado = url.searchParams.get("v") === VERSIONES[limpia];
+  return new Response(esHtml ? conVersiones(archivo[0]) : archivo[0], {
     headers: {
       "Content-Type": archivo[1],
-      "Cache-Control": esHtml ? "no-cache" : "public, max-age=300",
+      "Cache-Control": esHtml ? "no-cache" : versionado ? "public, max-age=31536000, immutable" : "public, max-age=300",
       ...SEGURIDAD,
     },
   });
@@ -103,7 +132,7 @@ function archivoEstatico(ruta: string): Response {
 async function inicio(request: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
   const [contenido, dispositivo] = await Promise.all([leerContenido(env), dispositivoActual(request, env, ctx)]);
   const discordVivo = contenido.discord.invitacion ? await infoDiscord(contenido.discord.invitacion, ctx) : null;
-  return new Response(paginaInicio(contenido, discordVivo, esAdmin(env, dispositivo), url.origin), {
+  return new Response(conVersiones(paginaInicio(contenido, discordVivo, esAdmin(env, dispositivo), url.origin)), {
     headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache", ...SEGURIDAD },
   });
 }
