@@ -1,0 +1,5 @@
+// Archivos de public/ que el Worker importa como texto (ver "rules" en wrangler.jsonc).
+declare module "*.html" { const texto: string; export default texto; }
+declare module "*.css" { const texto: string; export default texto; }
+declare module "*.svg" { const texto: string; export default texto; }
+declare module "../public/app.js" { const texto: string; export default texto; }

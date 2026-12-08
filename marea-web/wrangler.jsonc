@@ -1,0 +1,40 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "marea",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "workers_dev": true,
+  "preview_urls": false,
+
+  // La página (public/) va dentro del Worker como texto.
+  "rules": [{ "type": "Text", "globs": ["**/*.html", "**/*.css", "**/public/*.js", "**/*.svg"], "fallthrough": true }],
+
+  "d1_databases": [
+    { "binding": "DB", "database_name": "marea", "database_id": "4555fd2a-1774-43b2-9e32-63e7c287efbd" }
+  ],
+
+  // Contenedor con yt-dlp y ffmpeg. Necesita el plan de pago de Workers.
+  "containers": [
+    {
+      "class_name": "Descargas",
+      "image": "./container/Dockerfile",
+      "instance_type": "standard-1",
+      "max_instances": 2
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "DESCARGAS", "class_name": "Descargas" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Descargas"] }],
+
+  "vars": {
+    // Clave pública de la aplicación de Discord (Developer Portal → General Information).
+    "DISCORD_PUBLIC_KEY": "",
+    // Id del servidor de Discord donde funciona /codigo. Vacío = cualquiera donde esté el bot.
+    "DISCORD_SERVIDOR": "",
+    // Invitación al Discord que se muestra en la pantalla de acceso.
+    "DISCORD_INVITACION": ""
+  }
+}

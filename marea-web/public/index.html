@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Marea</title>
+  <meta name="description" content="Baja videos y audio pegando un enlace">
+  <meta name="theme-color" content="#0b0d14" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f5f7fa" media="(prefers-color-scheme: light)">
+  <link rel="icon" href="/marea.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="/estilo.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="pagina">
+    <header class="cabecera">
+      <a class="marca" href="/" aria-label="Marea, inicio">
+        <svg class="marca-ola" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M2 14c2.5 0 2.5-4 5-4s2.5 4 5 4 2.5-4 5-4 2.5 4 5 4"/>
+        </svg>
+        <span>Marea</span>
+      </a>
+    </header>
+
+    <!-- Mientras se revisa si este navegador ya tiene acceso -->
+    <main id="cargando" class="vista" aria-busy="true"></main>
+
+    <!-- Pantalla de acceso -->
+    <main id="acceso" class="vista" hidden>
+      <h1>Baja videos y audio pegando un enlace</h1>
+      <p class="entrada-texto">
+        Para entrar necesitas un código de un solo uso. Pídelo en el Discord escribiendo
+        <span class="comando">/codigo</span>
+      </p>
+
+      <form id="form-codigo" class="tarjeta formulario-codigo" autocomplete="off" novalidate>
+        <label for="codigo" class="etiqueta">Código de acceso</label>
+        <div class="fila-campo">
+          <input id="codigo" class="campo campo-codigo" name="codigo" inputmode="text" maxlength="9"
+                 placeholder="ABCD-EFGH" autocapitalize="characters" spellcheck="false" required>
+          <button class="boton boton-principal" type="submit">Entrar</button>
+        </div>
+        <p id="error-codigo" class="aviso aviso-error" role="alert" hidden></p>
+      </form>
+
+      <a id="ir-discord" class="enlace-discreto" href="#" target="_blank" rel="noopener" hidden>Ir al Discord</a>
+
+      <p class="nota">
+        Este navegador queda recordado. Si borras sus datos o formateas la PC, tendrás que pedir otro código.
+      </p>
+    </main>
+
+    <!-- Pantalla de descarga -->
+    <main id="descarga" class="vista" hidden>
+      <h1 class="titulo-descarga">Pega el enlace del video</h1>
+
+      <form id="form-enlace" class="formulario-enlace" autocomplete="off" novalidate>
+        <label for="enlace" class="visualmente-oculto">Enlace del video</label>
+        <div class="fila-campo">
+          <div class="campo-con-boton">
+            <input id="enlace" class="campo" name="enlace" type="url" inputmode="url"
+                   placeholder="https://" spellcheck="false" required>
+            <button id="pegar" class="boton-pegar" type="button">Pegar</button>
+          </div>
+          <button id="buscar" class="boton boton-principal" type="submit">Buscar</button>
+        </div>
+      </form>
+
+      <p id="estado-busqueda" class="aviso" role="status" hidden></p>
+
+      <section id="resultado" class="tarjeta resultado" hidden aria-labelledby="res-titulo">
+        <div class="miniatura" id="miniatura-caja">
+          <img id="miniatura" alt="" referrerpolicy="no-referrer" decoding="async">
+          <span id="duracion" class="duracion" hidden></span>
+        </div>
+
+        <div class="resultado-cuerpo">
+          <h2 id="res-titulo" class="res-titulo"></h2>
+          <p id="res-meta" class="res-meta"></p>
+
+          <fieldset class="grupo">
+            <legend class="etiqueta">Qué quieres bajar</legend>
+            <div class="segmentado" role="radiogroup">
+              <label class="segmento"><input type="radio" name="tipo" value="video" checked><span>Video MP4</span></label>
+              <label class="segmento"><input type="radio" name="tipo" value="audio"><span>Audio MP3</span></label>
+            </div>
+          </fieldset>
+
+          <fieldset class="grupo" id="grupo-calidad">
+            <legend class="etiqueta">Calidad</legend>
+            <div class="calidades" id="calidades"></div>
+          </fieldset>
+
+          <button id="descargar" class="boton boton-principal boton-ancho" type="button">Descargar</button>
+
+          <div id="preparando" class="preparando" hidden>
+            <svg class="ola-progreso" viewBox="0 0 240 16" preserveAspectRatio="none" aria-hidden="true">
+              <path pathLength="400" d="M0 8c10 0 10-6 20-6s10 6 20 6 10-6 20-6 10 6 20 6 10-6 20-6 10 6 20 6 10-6 20-6 10 6 20 6 10-6 20-6 10 6 20 6 10-6 20-6 10 6 20 6 10-6 20-6 10 6 20 6"/>
+            </svg>
+            <p class="aviso" role="status">Preparando el archivo. Los videos largos pueden tardar unos minutos</p>
+          </div>
+
+          <p id="estado-descarga" class="aviso" role="status" hidden></p>
+        </div>
+      </section>
+
+      <p class="nota">
+        YouTube a veces bloquea las descargas desde servidores. Si falla, prueba otra vez más tarde.
+      </p>
+    </main>
+  </div>
+</body>
+</html>

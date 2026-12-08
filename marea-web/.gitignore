@@ -1,0 +1,6 @@
+node_modules/
+.wrangler/
+.dev.vars
+wrangler.inicial.json
+worker-configuration.d.ts
+__pycache__/
