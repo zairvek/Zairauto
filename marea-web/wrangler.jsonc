@@ -35,7 +35,7 @@
     // Application ID de la misma aplicación (solo de referencia, para registrar /codigo).
     "DISCORD_APP_ID": "1579714286694043721",
     // Id del servidor de Discord donde funciona /codigo. Vacío = cualquiera donde esté el bot.
-    "DISCORD_SERVIDOR": "",
+    "DISCORD_SERVIDOR": "1565527817939063014",
     // Invitación al Discord que se muestra en la pantalla de acceso.
     "DISCORD_INVITACION": ""
   }
