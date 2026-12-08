@@ -38,13 +38,26 @@ YTDLP_BASE = [
 ]
 
 
+BLOQUEO_YOUTUBE = "YouTube bloqueó la descarga desde el servidor. Prueba otra vez más tarde"
+
+
+def correr_ytdlp(argumentos: list, limite: int) -> subprocess.CompletedProcess:
+    """Corre yt-dlp. YouTube a veces rechaza un intento y acepta el siguiente, así que reintenta."""
+    for intento in range(3):
+        proceso = subprocess.run(YTDLP_BASE + argumentos, capture_output=True, text=True, timeout=limite)
+        if proceso.returncode == 0 or mensaje_de_error(proceso.stderr) != BLOQUEO_YOUTUBE:
+            return proceso
+        time.sleep(2 + intento * 3)
+    return proceso
+
+
 def mensaje_de_error(stderr: str) -> str:
     """Convierte el error de yt-dlp en una frase que entienda cualquiera."""
     texto = stderr.lower()
     if "unsupported url" in texto:
         return "Ese enlace no es compatible"
     if "sign in to confirm" in texto or "not a bot" in texto:
-        return "YouTube bloqueó la descarga desde el servidor. Prueba otra vez más tarde"
+        return BLOQUEO_YOUTUBE
     if "private video" in texto or "video is private" in texto:
         return "El video es privado"
     if "login" in texto or "log in" in texto or "cookies" in texto:
@@ -68,10 +81,7 @@ def url_valida(url) -> bool:
 
 
 def obtener_info(url: str) -> dict:
-    proceso = subprocess.run(
-        YTDLP_BASE + ["-J", "--", url],
-        capture_output=True, text=True, timeout=90,
-    )
+    proceso = correr_ytdlp(["-J", "--", url], limite=90)
     if proceso.returncode != 0:
         raise ErrorUsuario(mensaje_de_error(proceso.stderr), proceso.stderr)
     datos = json.loads(proceso.stdout)
@@ -117,10 +127,7 @@ def preparar(url: str, tipo: str, calidad) -> dict:
             "-S", f"res:{altura},vcodec:h264,acodec:m4a",
             "--merge-output-format", "mp4",
         ]
-    proceso = subprocess.run(
-        YTDLP_BASE + opciones + ["--", url],
-        capture_output=True, text=True, timeout=15 * 60,
-    )
+    proceso = correr_ytdlp(opciones + ["--", url], limite=15 * 60)
     archivos = [n for n in os.listdir(carpeta) if not n.endswith((".part", ".ytdl", ".temp"))]
     if proceso.returncode != 0 or not archivos:
         shutil.rmtree(carpeta, ignore_errors=True)

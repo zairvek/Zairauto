@@ -19,7 +19,9 @@
   "containers": [
     {
       "class_name": "Descargas",
-      "image": "./container/Dockerfile",
+      // Imagen ya subida con: docker build container + wrangler containers push marea-descargas:<versión>
+      // (también sirve "./container/Dockerfile" si wrangler puede compilarla en tu PC).
+      "image": "registry.cloudflare.com/83fd85e2fd3f2e9ee1ae6618040bb189/marea-descargas:v2",
       "instance_type": "standard-1",
       "max_instances": 2
     }

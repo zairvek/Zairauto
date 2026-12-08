@@ -31,5 +31,13 @@ npx wrangler dev --enable-containers=false
 Necesita el plan de pago de Workers para el contenedor.
 
 ```bash
+# 1. Si cambió container/: compilar y subir una versión nueva de la imagen
+docker build --platform linux/amd64 -t marea-descargas:v3 container
+npx wrangler containers push marea-descargas:v3
+#    y poner esa versión en "image" dentro de wrangler.jsonc
+
+# 2. Publicar el Worker
 npx wrangler deploy
 ```
+
+YouTube a veces rechaza las descargas que salen de servidores. El contenedor reintenta hasta 3 veces antes de mostrar el error.
