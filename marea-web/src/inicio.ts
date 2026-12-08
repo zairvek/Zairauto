@@ -84,38 +84,60 @@ const iconoDeEnlace = (e: Enlace, porDefecto: keyof typeof LUCIDE) => {
 
 // ---------------------------------------------------------------- Discord en vivo
 
+export type Cara = { nombre: string; avatar: string };
+
 export type InfoDiscord = {
   nombre: string;
   icono: string | null;
   miembros: number | null;
   enLinea: number | null;
+  /** Algunos de los que están conectados. Solo si el servidor tiene activado el widget. */
+  caras: Cara[];
 };
 
-/** Nombre, ícono y cuántos miembros tiene el servidor. Se guarda 10 minutos para no preguntarle a Discord cada vez. */
-export async function infoDiscord(invitacion: string, ctx: ExecutionContext): Promise<InfoDiscord | null> {
-  const codigo = codigoInvitacion(invitacion);
-  if (!codigo) return null;
-  const url = `https://discord.com/api/v10/invites/${codigo}?with_counts=true`;
+/** Pide un JSON a Discord y lo guarda unos minutos para no preguntarle en cada visita. */
+async function pedirAlDiscord(url: string, segundos: number, ctx: ExecutionContext): Promise<unknown | null> {
   const cache = caches.default;
   let respuesta = await cache.match(url);
   if (!respuesta) {
     try {
       const directa = await fetch(url, { headers: { "User-Agent": "Zair-pagina (Cloudflare Worker)" } });
-      if (!directa.ok) return null;
-      respuesta = new Response(await directa.text(), {
-        headers: { "Content-Type": "application/json", "Cache-Control": "max-age=600" },
+      // Un widget apagado también se guarda, para no preguntar otra vez en cada visita.
+      if (!directa.ok && directa.status !== 403) return null;
+      respuesta = new Response(directa.ok ? await directa.text() : "{}", {
+        headers: { "Content-Type": "application/json", "Cache-Control": `max-age=${segundos}` },
       });
       ctx.waitUntil(cache.put(url, respuesta.clone()));
     } catch {
       return null;
     }
   }
-  const datos = (await respuesta.json()) as {
+  try {
+    return await respuesta.json();
+  } catch {
+    return null;
+  }
+}
+
+/** Nombre, ícono, cuántos miembros tiene el servidor y quiénes están conectados. */
+export async function infoDiscord(invitacion: string, ctx: ExecutionContext): Promise<InfoDiscord | null> {
+  const codigo = codigoInvitacion(invitacion);
+  if (!codigo) return null;
+  const datos = (await pedirAlDiscord(`https://discord.com/api/v10/invites/${codigo}?with_counts=true`, 600, ctx)) as {
     guild?: { id: string; name: string; icon: string | null };
     approximate_member_count?: number;
     approximate_presence_count?: number;
-  };
-  if (!datos.guild) return null;
+  } | null;
+  if (!datos?.guild || !/^\d+$/.test(datos.guild.id)) return null;
+
+  const widget = (await pedirAlDiscord(`https://discord.com/api/guilds/${datos.guild.id}/widget.json`, 300, ctx)) as {
+    members?: { username?: string; avatar_url?: string }[];
+  } | null;
+  const caras = (widget?.members ?? [])
+    .filter((m) => m.username && m.avatar_url?.startsWith("https://cdn.discordapp.com/"))
+    .slice(0, 6)
+    .map((m) => ({ nombre: m.username!, avatar: m.avatar_url! }));
+
   return {
     nombre: datos.guild.name,
     icono: datos.guild.icon
@@ -123,6 +145,7 @@ export async function infoDiscord(invitacion: string, ctx: ExecutionContext): Pr
       : null,
     miembros: datos.approximate_member_count ?? null,
     enLinea: datos.approximate_presence_count ?? null,
+    caras,
   };
 }
 
@@ -134,28 +157,57 @@ const numero = (n: number) => new Intl.NumberFormat("es-US").format(n);
 const cifra = (n: number) =>
   `<span class="visualmente-oculto">${numero(n)}</span><span aria-hidden="true" data-contar="${n}">${numero(n)}</span>`;
 
-/** Tarjeta de una red: ícono, nombre, usuario y el logo grande de fondo. */
-function tarjetaRed(e: Enlace): string {
-  const clave = marcaDeEnlace(e.url);
-  let detalle = usuarioDeEnlace(e.url);
-  if (!detalle && !clave && e.nombre) {
-    try {
-      detalle = new URL(e.url).hostname.replace(/^www\./, "");
-    } catch {
-      detalle = null;
-    }
-  }
+/** Botón de una red: solo el ícono. Al pasar el mouse sale un globo con el nombre y el usuario. */
+function botonRed(e: Enlace): string {
+  const nombre = nombreDeEnlace(e);
+  const usuario = usuarioDeEnlace(e.url);
   return `<li>
-      <a class="red foco" href="${html(e.url)}" target="_blank" rel="noopener">
-        <span class="red-cabeza">
-          <span class="red-icono">${iconoDeEnlace(e, "enlace")}</span>
-          ${lucide("flecha", "icono red-flecha")}
-        </span>
-        <span class="red-nombre">${html(nombreDeEnlace(e))}</span>
-        ${detalle ? `<span class="red-usuario">${html(detalle)}</span>` : ""}
-        ${clave ? `<span class="red-fondo" aria-hidden="true">${marca(clave, "icono")}</span>` : ""}
+      <a class="red" href="${html(e.url)}" target="_blank" rel="noopener" aria-label="${html(usuario ? `${nombre} ${usuario}` : nombre)}">
+        ${iconoDeEnlace(e, "enlace")}
+        <span class="globo" aria-hidden="true">${html(nombre)}${usuario ? ` <span class="globo-usuario">${html(usuario)}</span>` : ""}</span>
       </a>
     </li>`;
+}
+
+/** Si todas las redes usan el mismo usuario (por ejemplo @zairvekx), se muestra debajo del nombre. */
+function usuarioComun(redes: Enlace[]): string | null {
+  const usuarios = redes.map((e) => usuarioDeEnlace(e.url)).filter((u): u is string => !!u && u.startsWith("@"));
+  if (!usuarios.length) return null;
+  return usuarios.every((u) => u.toLowerCase() === usuarios[0].toLowerCase()) ? usuarios[0] : null;
+}
+
+/** El nombre aparece letra por letra, de borroso a nítido. Cada palabra queda junta para que no se corte. */
+function nombreAnimado(nombre: string): string {
+  let i = 0;
+  const palabras = nombre
+    .trim()
+    .split(/\s+/)
+    .map(
+      (palabra) =>
+        `<span class="palabra">${Array.from(palabra)
+          .map((letra) => `<span style="--i:${i++}">${html(letra)}</span>`)
+          .join("")}</span>`,
+    );
+  return `<span class="visualmente-oculto">${html(nombre)}</span><span class="letras" aria-hidden="true">${palabras.join(" ")}</span>`;
+}
+
+/** Fotos de algunos de los que están conectados, encimadas. Al pasar el mouse sale el nombre. */
+function carasEnLinea(discord: InfoDiscord): string {
+  if (!discord.caras.length) return "";
+  const resto = (discord.enLinea ?? 0) - discord.caras.length;
+  return `<div class="caras">
+      <ul aria-label="Conectados ahora">
+        ${discord.caras
+          .map(
+            (cara) => `<li class="cara">
+              <img src="${html(cara.avatar)}" alt="${html(cara.nombre)}" width="32" height="32" loading="lazy" referrerpolicy="no-referrer">
+              <span class="globo" aria-hidden="true">${html(cara.nombre)}</span>
+            </li>`,
+          )
+          .join("")}
+      </ul>
+      ${resto > 0 ? `<span class="caras-mas">+${numero(resto)}</span>` : ""}
+    </div>`;
 }
 
 export function paginaInicio(c: Contenido, discord: InfoDiscord | null, admin: boolean, origen: string): string {
@@ -166,23 +218,32 @@ export function paginaInicio(c: Contenido, discord: InfoDiscord | null, admin: b
   let orden = 0;
   const aparecer = () => `style="--orden:${orden++}"`;
 
+  // ------------------------------------------------------------ Portada
+  const usuario = usuarioComun(c.redes);
+  // Con pocas redes van al lado de la foto; con muchas, debajo del texto.
+  const muchasRedes = c.redes.length > 4;
   const portada = `
     <header class="portada">
       <div class="banner aparecer${c.banner ? "" : " banner-vacio"}" ${aparecer()}>
         ${c.banner ? `<img src="/img/${html(c.banner)}" alt="" decoding="async" fetchpriority="high">` : ""}
       </div>
-      <div class="perfil">
+      ${admin ? `<a class="editar" href="/admin">${lucide("lapiz")}<span>Editar</span></a>` : ""}
+      <div class="perfil${muchasRedes ? " muchas-redes" : ""}">
         ${
           c.foto
-            ? `<img class="foto aparecer" ${aparecer()} src="/img/${html(c.foto)}" alt="${html(c.nombre)}" width="112" height="112">`
+            ? `<img class="foto aparecer" ${aparecer()} src="/img/${html(c.foto)}" alt="${html(c.nombre)}" width="144" height="144">`
             : `<div class="foto foto-inicial aparecer" ${aparecer()} aria-hidden="true">${html(iniciales)}</div>`
         }
-        <h1 class="aparecer" ${aparecer()}>${html(c.nombre)}</h1>
-        ${c.sobreMi ? `<p class="sobre-mi aparecer" ${aparecer()}>${html(c.sobreMi)}</p>` : ""}
-        ${c.redes.length ? `<ul class="redes aparecer" ${aparecer()} aria-label="Redes">${c.redes.map(tarjetaRed).join("")}</ul>` : ""}
+        <div class="perfil-texto">
+          <h1>${nombreAnimado(c.nombre)}</h1>
+          ${usuario ? `<p class="usuario aparecer" ${aparecer()}>${html(usuario)}</p>` : ""}
+          ${c.sobreMi ? `<p class="sobre-mi aparecer" ${aparecer()}>${html(c.sobreMi)}</p>` : ""}
+        </div>
+        ${c.redes.length ? `<ul class="redes aparecer" ${aparecer()} aria-label="Redes">${c.redes.map(botonRed).join("")}</ul>` : ""}
       </div>
     </header>`;
 
+  // ------------------------------------------------------------ Discord
   const cifras =
     discord?.miembros != null
       ? `<dl class="cifras">
@@ -198,6 +259,7 @@ export function paginaInicio(c: Contenido, discord: InfoDiscord | null, admin: b
                 </div>`
               : ""
           }
+          ${carasEnLinea(discord)}
         </dl>`
       : "";
 
@@ -206,45 +268,32 @@ export function paginaInicio(c: Contenido, discord: InfoDiscord | null, admin: b
         <div class="discord-cabeza">
           ${
             discord?.icono
-              ? `<img class="discord-icono" src="${html(discord.icono)}" alt="" width="56" height="56" referrerpolicy="no-referrer">`
+              ? `<img class="discord-icono" src="${html(discord.icono)}" alt="" width="64" height="64" referrerpolicy="no-referrer">`
               : `<div class="discord-icono discord-icono-vacio">${marca("discord")}</div>`
           }
           <div class="discord-datos">
-            <p class="etiqueta-seccion">Servidor de Discord</p>
+            <p class="etiqueta">Servidor de Discord</p>
             <h2 id="discord-titulo">${html(discord?.nombre || c.nombre)}</h2>
           </div>
         </div>
         ${cifras}
-        ${c.discord.texto ? `<p class="texto-seccion">${html(c.discord.texto)}</p>` : ""}
+        ${c.discord.texto ? `<p class="texto-panel">${html(c.discord.texto)}</p>` : ""}
         <a class="boton boton-principal" href="${html(c.discord.invitacion)}" target="_blank" rel="noopener">
           ${marca("discord")}<span>Unirme al servidor</span>
         </a>
       </section>`
     : "";
 
-  const seccionDonaciones = c.donaciones.enlaces.length
-    ? `<section class="seccion aparecer" ${aparecer()} aria-labelledby="donaciones-titulo">
-        <h2 id="donaciones-titulo" class="titulo-seccion">Donaciones</h2>
-        ${c.donaciones.texto ? `<p class="texto-seccion">${html(c.donaciones.texto)}</p>` : ""}
-        <div class="donaciones">
-          ${c.donaciones.enlaces
-            .map(
-              (e) => `<a class="boton boton-secundario" href="${html(e.url)}" target="_blank" rel="noopener">${iconoDeEnlace(e, "corazon")}<span>${html(nombreDeEnlace(e))}</span></a>`,
-            )
-            .join("")}
-        </div>
-      </section>`
-    : "";
-
+  // ------------------------------------------------------------ Programas
   const visibles = Object.entries(c.programas).filter(([id, p]) => p.visible && PROGRAMAS[id]);
   const seccionProgramas = visibles.length
-    ? `<section class="seccion aparecer" ${aparecer()} aria-labelledby="programas-titulo">
-        <h2 id="programas-titulo" class="titulo-seccion">Programas</h2>
+    ? `<section class="tarjeta panel aparecer" ${aparecer()} aria-labelledby="programas-titulo">
+        <h2 id="programas-titulo" class="titulo-panel">Programas</h2>
         <div class="programas">
           ${visibles
             .map(([id, p]) => {
               const def = PROGRAMAS[id];
-              return `<a class="tarjeta programa foco" href="${def.ruta}">
+              return `<a class="programa foco" href="${def.ruta}">
                 <span class="programa-icono">${id === "marea" ? lucide("ola") : html(p.nombre.slice(0, 1))}</span>
                 <span class="programa-texto">
                   <span class="programa-nombre">${html(p.nombre)}</span>
@@ -258,6 +307,27 @@ export function paginaInicio(c: Contenido, discord: InfoDiscord | null, admin: b
         </div>
       </section>`
     : "";
+
+  // ------------------------------------------------------------ Donaciones
+  const seccionDonaciones = c.donaciones.enlaces.length
+    ? `<section class="tarjeta panel aparecer" ${aparecer()} aria-labelledby="donaciones-titulo">
+        <h2 id="donaciones-titulo" class="titulo-panel">Donaciones</h2>
+        ${c.donaciones.texto ? `<p class="texto-panel">${html(c.donaciones.texto)}</p>` : ""}
+        <div class="donaciones">
+          ${c.donaciones.enlaces
+            .map(
+              (e) => `<a class="boton boton-secundario" href="${html(e.url)}" target="_blank" rel="noopener">${iconoDeEnlace(e, "corazon")}<span>${html(nombreDeEnlace(e))}</span></a>`,
+            )
+            .join("")}
+        </div>
+      </section>`
+    : "";
+
+  // En PC: Discord a la izquierda; Programas y Donaciones en una columna a la derecha.
+  const lateral = seccionProgramas + seccionDonaciones;
+  const contenido = seccionDiscord && lateral
+    ? `<main class="contenido con-lateral">${seccionDiscord}<div class="lateral">${lateral}</div></main>`
+    : `<main class="contenido">${seccionDiscord}${lateral}</main>`;
 
   // El nombre en grande al final de la página. Un nombre largo no cabe, así que entonces no se pone.
   const nombreCorto = c.nombre.trim();
@@ -288,17 +358,12 @@ export function paginaInicio(c: Contenido, discord: InfoDiscord | null, admin: b
   <link rel="stylesheet" href="/sitio.css">
   <script src="/sitio.js" defer></script>
 </head>
-<body${admin ? ' class="con-editar"' : ""}>
+<body>
   <div class="pagina">
     ${portada}
-    <main class="contenido">
-      ${seccionDiscord}
-      ${seccionDonaciones}
-      ${seccionProgramas}
-    </main>
+    ${contenido}
     ${pie}
   </div>
-  ${admin ? `<a class="editar" href="/admin">${lucide("lapiz")}<span>Editar página</span></a>` : ""}
 </body>
 </html>`;
 }

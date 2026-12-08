@@ -1,4 +1,5 @@
-/* Página de inicio. Superficies tinta y un solo acento; el color lo ponen el banner y la foto. */
+/* Página de inicio. Superficies tinta, botón claro como el banner; el color lo ponen el banner y la foto.
+   Primero el celular; desde 900px de ancho, la versión de computadora. */
 
 :root {
   color-scheme: dark;
@@ -11,7 +12,6 @@
   --texto-2: #a3a9b8;
   --texto-3: #7a8296;
   --acento: #6fd3c1;
-  --sobre-acento: #07080d;
   --boton: #eef0f5;
   --sobre-boton: #0b0d14;
   --positivo: #4cc38a;
@@ -19,12 +19,11 @@
   --luz-borde: rgb(238 240 245 / 0.28);
 
   --familia: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
   --radio-control: 10px;
   --radio-tarjeta: 16px;
   --curva: cubic-bezier(0.2, 0.7, 0.2, 1);
   --rapido: 120ms;
-  --normal: 240ms;
+  --normal: 200ms;
 }
 
 @media (prefers-color-scheme: light) {
@@ -39,7 +38,6 @@
     --texto-2: #4b5565;
     --texto-3: #6b7487;
     --acento: #0f766e;
-    --sobre-acento: #ffffff;
     --boton: #111827;
     --sobre-boton: #ffffff;
     --positivo: #16a34a;
@@ -59,6 +57,7 @@ body {
   font-size: 16px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
 }
 
 .visualmente-oculto {
@@ -88,17 +87,17 @@ a:focus-visible {
   outline-offset: 2px;
 }
 
-/* ------------------------------------------------------------ Estructura */
+/* ------------------------------------------------------------ Estructura
+   La página llena al menos la pantalla, así el nombre del pie siempre queda abajo del todo. */
 
-/* La página llena al menos la pantalla, así el nombre del pie siempre queda abajo del todo. */
 .pagina {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
   min-height: 100svh;
-  max-width: 720px;
+  max-width: 1120px;
   margin: 0 auto;
-  padding: 16px 20px 0;
+  padding: 12px 16px 0;
 }
 
 /* ------------------------------------------------------------ Entrada
@@ -108,6 +107,12 @@ a:focus-visible {
   .aparecer {
     animation: aparecer 480ms var(--curva) both;
     animation-delay: calc(min(var(--orden, 0), 5) * 50ms + 40ms);
+  }
+
+  /* El nombre, letra por letra. */
+  .letras .palabra > span {
+    animation: aparecer 520ms var(--curva) both;
+    animation-delay: calc(160ms + min(var(--i), 14) * 45ms);
   }
 }
 
@@ -160,8 +165,10 @@ a:focus-visible {
 
 /* ------------------------------------------------------------ Portada */
 
+.portada { position: relative; }
+
 .banner {
-  aspect-ratio: 3 / 1;
+  aspect-ratio: 2 / 1;
   border-radius: var(--radio-tarjeta);
   overflow: hidden;
   background: var(--elevado);
@@ -176,7 +183,7 @@ a:focus-visible {
 
 /* Sin banner: una trama de puntos que se desvanece hacia los bordes. */
 .banner-vacio {
-  aspect-ratio: 5 / 1;
+  aspect-ratio: 4 / 1;
   border: 1px solid var(--linea);
   background-color: var(--superficie);
   background-image:
@@ -186,15 +193,24 @@ a:focus-visible {
   background-position: 0 0, 8px 8px;
 }
 
-.perfil { padding: 0 4px; }
+/* Foto a la izquierda montada sobre el banner, redes a la derecha y debajo el nombre. */
+.perfil {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "foto redes"
+    "texto texto";
+  column-gap: 16px;
+  padding: 0 4px;
+}
 
 .foto {
+  grid-area: foto;
   position: relative;
   display: block;
-  width: 112px;
-  height: 112px;
-  margin-top: -56px;
-  margin-left: 16px;
+  width: 96px;
+  height: 96px;
+  margin: -48px 0 0 8px;
   border-radius: 50%;
   border: 4px solid var(--fondo);
   background: var(--elevado);
@@ -205,124 +221,166 @@ a:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 40px;
+  font-size: 36px;
   font-weight: 500;
   color: var(--texto-2);
 }
 
+.perfil-texto {
+  grid-area: texto;
+  min-width: 0;
+  padding-top: 12px;
+}
+
 h1 {
-  margin: 12px 0 0;
-  font-size: 32px;
-  line-height: 1.2;
+  margin: 0;
+  font-size: 30px;
+  line-height: 1.15;
   font-weight: 600;
   letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.letras .palabra { display: inline-block; white-space: nowrap; }
+.letras .palabra > span { display: inline-block; }
+
+.usuario {
+  margin: 4px 0 0;
+  font-size: 15px;
+  color: var(--texto-3);
 }
 
 .sobre-mi {
-  margin: 8px 0 0;
+  margin: 12px 0 0;
   max-width: 60ch;
   color: var(--texto-2);
   white-space: pre-line;
 }
 
-/* ------------------------------------------------------------ Redes
-   Una tarjeta por red: ícono, nombre, usuario y el logo grande de fondo. */
-
+/* Redes: botones pequeños con el ícono y un globo con el nombre al pasar el mouse. */
 .redes {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-area: redes;
+  justify-self: end;
+  align-self: end;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
-  margin: 24px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.muchas-redes {
+  grid-template-areas:
+    "foto foto"
+    "texto texto"
+    "redes redes";
+}
+
+.muchas-redes .redes {
+  justify-self: start;
+  justify-content: flex-start;
+  margin-top: 16px;
+}
+
 .red {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 112px;
-  padding: 16px;
-  overflow: hidden;
-  color: var(--texto);
-  text-decoration: none;
-  background: var(--superficie);
-  border: 1px solid var(--linea);
-  border-radius: var(--radio-tarjeta);
-  transition: border-color var(--rapido) var(--curva), transform var(--rapido) var(--curva);
-}
-
-.red:hover { border-color: var(--linea-fuerte); }
-.red:active { transform: scale(0.98); }
-
-.red-cabeza {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  margin-bottom: auto;
-  padding-bottom: 16px;
-}
-
-.red-icono {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 4px;
-  background: var(--elevado);
+  width: 44px;
+  height: 44px;
+  color: var(--texto-2);
+  background: var(--superficie);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-control);
+  transition: color var(--rapido) var(--curva), background-color var(--rapido) var(--curva),
+    border-color var(--rapido) var(--curva), transform var(--rapido) var(--curva);
 }
 
-.red-icono .icono { width: 18px; height: 18px; }
+.red .icono,
+.red .icono-marca { width: 18px; height: 18px; }
 
-.red-flecha {
-  width: 16px;
-  height: 16px;
-  color: var(--texto-3);
-  transition: color var(--rapido) var(--curva), transform var(--normal) var(--curva);
-}
+.red:active { transform: scale(0.96); }
 
-.red:hover .red-flecha { color: var(--texto); transform: translate(2px, -2px); }
-
-.red-nombre {
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 1.3;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.red-usuario {
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--texto-3);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.red-fondo {
+.globo {
   position: absolute;
-  right: -16px;
-  bottom: -20px;
-  z-index: -1;
-  color: var(--texto);
-  opacity: 0.05;
-  transform: rotate(-12deg);
+  bottom: calc(100% + 8px);
+  left: 50%;
+  z-index: 3;
+  padding: 4px 8px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  color: var(--sobre-boton);
+  background: var(--boton);
+  border-radius: 6px;
+  pointer-events: none;
+  opacity: 0;
+  --mover: -50%;
+  transform: translate(var(--mover), 4px);
   transition: opacity var(--normal) var(--curva), transform var(--normal) var(--curva);
 }
 
-.red-fondo .icono { width: 88px; height: 88px; }
+.redes li:last-child .globo,
+.cara:last-child .globo { --mover: 0; left: auto; right: 0; }
 
-.red:hover .red-fondo { opacity: 0.09; transform: rotate(-6deg) translateY(-2px); }
+/* En pantallas táctiles no hay mouse: los globos no hacen falta. */
+@media (hover: none) {
+  .globo { display: none; }
+}
 
-/* ------------------------------------------------------------ Secciones */
+.globo-usuario { font-weight: 400; opacity: 0.64; }
+
+@media (hover: hover) and (pointer: fine) {
+  .red:hover {
+    color: var(--texto);
+    background: var(--elevado);
+    border-color: var(--linea-fuerte);
+    transform: translateY(-2px);
+  }
+
+  .red:hover .globo,
+  .cara:hover .globo { opacity: 1; transform: translate(var(--mover), 0); }
+}
+
+.red:focus-visible .globo { opacity: 1; transform: translate(var(--mover), 0); }
+
+/* Solo lo ves tú: entra al panel desde la esquina del banner. */
+.editar {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--sobre-boton);
+  background: var(--boton);
+  border-radius: 8px;
+  text-decoration: none;
+}
+
+.editar .icono { width: 16px; height: 16px; }
+
+/* ------------------------------------------------------------ Contenido */
 
 .contenido {
   display: grid;
-  gap: 40px;
-  margin-top: 40px;
+  gap: 16px;
+  margin-top: 32px;
+}
+
+.lateral {
+  display: grid;
+  gap: 16px;
+  align-content: start;
 }
 
 .tarjeta {
@@ -331,18 +389,26 @@ h1 {
   border-radius: var(--radio-tarjeta);
 }
 
-.titulo-seccion {
+.panel { padding: 20px; }
+
+.titulo-panel {
   margin: 0;
-  font-size: 18px;
+  font-size: 17px;
   line-height: 1.3;
   font-weight: 500;
 }
 
-.texto-seccion {
-  margin: 4px 0 0;
+.texto-panel {
+  margin: 8px 0 0;
   max-width: 60ch;
   color: var(--texto-2);
   white-space: pre-line;
+}
+
+.etiqueta {
+  margin: 0;
+  font-size: 13px;
+  color: var(--texto-3);
 }
 
 .boton {
@@ -398,12 +464,6 @@ h1 {
 
 .discord-datos { min-width: 0; }
 
-.etiqueta-seccion {
-  margin: 0;
-  font-size: 13px;
-  color: var(--texto-3);
-}
-
 .discord h2 {
   margin: 0;
   font-size: 20px;
@@ -415,7 +475,9 @@ h1 {
 /* Cifras del servidor: el número grande y debajo qué es. */
 .cifras {
   display: flex;
-  gap: 40px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px 40px;
   margin: 20px 0 0;
   padding-top: 16px;
   border-top: 1px solid var(--linea);
@@ -429,7 +491,7 @@ h1 {
 .cifra dt {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 13px;
   color: var(--texto-3);
 }
@@ -443,45 +505,95 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 
+/* Fotos de algunos de los conectados, encimadas; al pasar el mouse sale el nombre. */
+.caras {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  padding-bottom: 4px;
+}
+
+.caras ul {
+  display: flex;
+  margin: 0;
+  padding: 0 0 0 8px;
+  list-style: none;
+}
+
+.cara {
+  position: relative;
+  margin-left: -8px;
+}
+
+.cara img {
+  display: block;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid var(--superficie);
+  background: var(--elevado);
+  object-fit: cover;
+  transition: transform var(--rapido) var(--curva);
+}
+
+.cara:hover { z-index: 1; }
+.cara:hover img { transform: translateY(-2px); }
+
+.caras-mas {
+  font-size: 13px;
+  color: var(--texto-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* El punto de "En línea" late porque es algo vivo. */
 .punto {
+  position: relative;
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: var(--positivo);
 }
 
-.discord .texto-seccion { margin-top: 16px; }
-.discord .boton { margin-top: 20px; }
-
-/* Donaciones */
-
-.donaciones {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
+@media (prefers-reduced-motion: no-preference) {
+  .punto::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: var(--positivo);
+    animation: latido 2.4s var(--curva) infinite;
+  }
 }
 
-/* Programas */
+@keyframes latido {
+  from { opacity: 0.6; transform: scale(1); }
+  70%, to { opacity: 0; transform: scale(2.6); }
+}
+
+.discord .texto-panel { margin-top: 16px; }
+.discord .boton { width: 100%; margin-top: 20px; }
+
+/* Programas: filas dentro del panel. */
 
 .programas {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 12px;
-  margin-top: 16px;
+  gap: 4px;
+  margin: 12px -12px -8px;
 }
 
 .programa {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 16px;
+  padding: 8px 12px;
   color: var(--texto);
   text-decoration: none;
-  transition: border-color var(--rapido) var(--curva);
+  border-radius: 8px;
+  transition: background-color var(--rapido) var(--curva);
 }
 
-.programa:hover { border-color: var(--linea-fuerte); }
+.programa:hover { background: var(--elevado); }
 
 .programa-icono {
   display: flex;
@@ -490,11 +602,13 @@ h1 {
   width: 40px;
   height: 40px;
   flex: none;
-  border-radius: 4px;
+  border-radius: 6px;
   background: var(--elevado);
   color: var(--acento);
   font-weight: 500;
 }
+
+.programa:hover .programa-icono { background: var(--superficie); }
 
 .programa-icono .icono { width: 22px; height: 22px; stroke-width: 2; }
 
@@ -511,6 +625,17 @@ h1 {
 }
 
 .programa:hover .programa-flecha { color: var(--texto); transform: translate(2px, -2px); }
+
+/* Donaciones */
+
+.donaciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.donaciones .boton { flex: 1 1 140px; }
 
 /* ------------------------------------------------------------ Pie
    El nombre en grande, cortado abajo y desvaneciéndose en el fondo. */
@@ -530,7 +655,7 @@ h1 {
 
 .pie-marca {
   width: max-content;
-  margin: 8px 0 0;
+  margin: 8px 0 -0.08em;
   font-size: 18vw;
   font-size: min(calc(100cqi / (var(--letras) * 0.58)), 220px);
   font-weight: 600;
@@ -541,44 +666,65 @@ h1 {
   -webkit-mask-image: linear-gradient(to bottom, #000 25%, transparent 92%);
   mask-image: linear-gradient(to bottom, #000 25%, transparent 92%);
   user-select: none;
-  /* Baja un poco para que el borde inferior de la página la corte. */
-  margin-bottom: -0.08em;
 }
 
-/* ------------------------------------------------------------ Botón de editar (solo para ti) */
+/* ------------------------------------------------------------ Computadora */
 
-.editar {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 2;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 14px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--fondo);
-  background: var(--texto);
-  border-radius: var(--radio-control);
-  text-decoration: none;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.24);
-}
+@media (min-width: 900px) {
+  .pagina { padding: 24px 32px 0; }
 
-.editar .icono { width: 16px; height: 16px; }
+  .banner { aspect-ratio: 3 / 1; border-radius: 20px; }
+  .banner-vacio { aspect-ratio: 5 / 1; }
 
-/* ------------------------------------------------------------ Celulares */
+  .editar { top: 16px; right: 16px; }
 
-@media (max-width: 560px) {
-  .pagina { padding: 12px 16px 0; }
-  .banner { aspect-ratio: 2 / 1; }
-  .banner-vacio { aspect-ratio: 4 / 1; }
-  .foto { width: 96px; height: 96px; margin-top: -48px; margin-left: 12px; }
-  h1 { font-size: 28px; }
-  .redes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .red { min-height: 104px; padding: 12px; }
-  .discord .boton { width: 100%; }
-  .cifras { gap: 32px; }
-  .donaciones .boton { flex: 1 1 140px; }
+  /* Foto, nombre y redes en una sola fila, como la cabecera de un canal. */
+  .perfil {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "foto texto redes";
+    column-gap: 24px;
+    padding: 0 24px;
+  }
+
+  .muchas-redes {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "foto texto"
+      "foto redes";
+  }
+
+  .foto { width: 144px; height: 144px; margin: -72px 0 0; border-width: 6px; }
+  .foto-inicial { font-size: 52px; }
+
+  .perfil-texto { padding-top: 20px; }
+  h1 { font-size: 40px; letter-spacing: -0.02em; }
+  .usuario { font-size: 16px; }
+
+  .redes { align-self: start; padding-top: 24px; }
+  .muchas-redes .redes { padding-top: 0; }
+  .red { width: 40px; height: 40px; }
+
+  .contenido {
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 24px;
+    margin-top: 48px;
+    align-items: start;
+  }
+
+  .contenido.con-lateral { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+
+  .lateral { gap: 24px; }
+
+  .panel { padding: 24px; }
+  .programas { margin: 16px -12px -8px; }
+
+  .discord { padding: 28px; }
+  .discord-icono { width: 64px; height: 64px; }
+  .discord h2 { font-size: 24px; }
+  .cifras { gap: 16px 56px; margin-top: 24px; padding-top: 20px; }
+  .cara img { width: 36px; height: 36px; }
+  .cifra dd { font-size: 36px; }
+  .discord .boton { width: auto; margin-top: 24px; }
+
+  .pie { padding-top: 96px; }
 }
