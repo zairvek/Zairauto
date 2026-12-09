@@ -23,7 +23,7 @@ async function pedir(ruta, opciones = {}) {
   }
   if (respuesta.status === 401) {
     mostrar("acceso");
-    throw new Error(datos.error || "Necesitas la contraseña para entrar");
+    throw new Error(datos.error || "Primero tienes que entrar");
   }
   if (!respuesta.ok) throw new Error(datos.error || "Algo falló. Prueba otra vez");
   return datos;

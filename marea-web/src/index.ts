@@ -10,18 +10,12 @@ import casillasJs from "../public/casillas.js";
 import adminHtml from "../public/admin/index.html";
 import adminCss from "../public/admin/admin.css";
 import adminJs from "../public/admin/admin.js";
+import entrarHtml from "../public/entrar.html";
+import entrarJs from "../public/entrar.js";
 import { apiAdmin, imagen } from "./admin";
-import {
-  COOKIE,
-  COOKIE_VIDA,
-  aleatorio,
-  dispositivoActual,
-  esAdmin,
-  hexABytes,
-  json,
-  sha256,
-} from "./comun";
+import { crearDispositivo, dispositivoActual, esAdmin, hexABytes, json, sha256 } from "./comun";
 import { leerContenido } from "./contenido";
+import { entrarConDiscord, irADiscord } from "./entrar";
 import { infoDiscord, paginaInicio } from "./inicio";
 
 /**
@@ -31,6 +25,7 @@ import { infoDiscord, paginaInicio } from "./inicio";
  * - /marea    Marea: descargar video o audio de un enlace (contenedor con yt-dlp).
  * - /discord  Bot de Discord: /codigo entrega una contraseña que sirve una sola vez.
  *             Al usarla, el navegador queda recordado con una cookie.
+ * - /entrar   Vuelta de "Entrar con Discord" (ver entrar.ts). También deja el navegador recordado.
  */
 
 // Los tipos de Env (DB, DESCARGAS y las variables) los genera `wrangler types`
@@ -54,6 +49,7 @@ export default {
       if (ruta.startsWith("/api/admin/")) return await apiAdmin(request, env, ctx, url);
       if (ruta.startsWith("/api/")) return await api(request, env, ctx, url);
       if (ruta.startsWith("/img/")) return await imagen(env, ruta.slice(5));
+      if (ruta === "/entrar/discord" && request.method === "GET") return irADiscord(env, url);
       if (ruta === "/" || ruta === "/index.html") return await inicio(request, env, ctx, url);
       return archivoEstatico(url);
     } catch (error) {
@@ -78,6 +74,8 @@ const ESTATICOS: Record<string, [string, string]> = {
   "/admin": [adminHtml, "text/html; charset=utf-8"],
   "/admin/admin.css": [adminCss, "text/css; charset=utf-8"],
   "/admin/admin.js": [adminJs, "text/javascript; charset=utf-8"],
+  "/entrar": [entrarHtml, "text/html; charset=utf-8"],
+  "/entrar.js": [entrarJs, "text/javascript; charset=utf-8"],
 };
 
 const SEGURIDAD = {
@@ -143,6 +141,7 @@ async function api(request: Request, env: Env, ctx: ExecutionContext, url: URL):
   const ruta = url.pathname;
 
   if (ruta === "/api/canjear" && request.method === "POST") return canjear(request, env);
+  if (ruta === "/api/entrar-discord" && request.method === "POST") return entrarConDiscord(request, env);
 
   if (ruta === "/api/yo" && request.method === "GET") {
     const dispositivo = await dispositivoActual(request, env, ctx);
@@ -151,7 +150,7 @@ async function api(request: Request, env: Env, ctx: ExecutionContext, url: URL):
 
   // Desde aquí todo necesita un navegador reconocido.
   const dispositivo = await dispositivoActual(request, env, ctx);
-  if (!dispositivo) return json({ error: "Necesitas la contraseña para entrar" }, 401);
+  if (!dispositivo) return json({ error: "Primero tienes que entrar" }, 401);
 
   const contenedor = servidorDeDescargas(env);
   if (!contenedor) return json({ error: "El servidor de descargas todavía no está activo" }, 503);
@@ -211,17 +210,7 @@ async function canjear(request: Request, env: Env): Promise<Response> {
 
   if (!fila) return json({ error: "Esa contraseña no sirve" }, 400);
 
-  const token = aleatorio(32);
-  await env.DB.prepare(
-    `INSERT INTO dispositivos (token_hash, discord_id, creado, ultimo_uso, agente)
-     VALUES (?1, ?2, ?3, ?3, ?4)`,
-  )
-    .bind(await sha256(token), fila.discord_id, ahora, (request.headers.get("User-Agent") || "").slice(0, 300))
-    .run();
-
-  return json({ dentro: true }, 200, {
-    "Set-Cookie": `${COOKIE}=${token}; Path=/; Max-Age=${COOKIE_VIDA}; HttpOnly; Secure; SameSite=Lax`,
-  });
+  return json({ dentro: true }, 200, { "Set-Cookie": await crearDispositivo(request, env, fila.discord_id) });
 }
 
 // ---------------------------------------------------------------- Bot de Discord

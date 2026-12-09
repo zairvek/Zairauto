@@ -108,21 +108,42 @@ body {
   padding-top: 0;
 }
 
-.vista-acceso .formulario-codigo {
+.acceso {
   width: 100%;
   max-width: 360px;
+  padding: 20px;
   margin-bottom: 64px;
 }
 
 .etiqueta-acceso {
   display: block;
-  margin: 0 0 12px;
+  margin: 0;
   font-size: 20px;
   font-weight: 500;
   color: var(--texto);
 }
 
 .vista-acceso .boton-ancho { margin-top: 16px; }
+
+/* Línea con texto en medio entre "Entrar con Discord" y la contraseña. */
+.separador {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 16px;
+  font-size: 13px;
+  color: var(--texto-3);
+}
+
+.separador::before,
+.separador::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--linea);
+}
+
+.acceso .aviso-entrando { margin: 0; font-size: 16px; color: var(--texto); }
 
 .marca {
   display: inline-flex;
@@ -198,8 +219,6 @@ h1 {
   border: 1px solid var(--linea);
   border-radius: var(--radio-tarjeta);
 }
-
-.formulario-codigo { padding: 20px; }
 
 .etiqueta {
   display: block;
@@ -282,7 +301,26 @@ h1 {
 
 .boton-principal:hover:not(:disabled) { background: color-mix(in srgb, var(--acento) 88%, var(--texto)); }
 
+.boton-secundario {
+  color: var(--texto);
+  background: var(--elevado);
+  border-color: var(--linea);
+}
+
+.boton-secundario:hover:not(:disabled) { border-color: var(--linea-fuerte); }
+
 .boton-ancho { width: 100%; margin-top: 24px; }
+
+/* Un enlace con forma de botón, con ícono. */
+.boton-enlace {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-decoration: none;
+}
+
+.boton-enlace svg { width: 18px; height: 18px; flex: none; fill: currentColor; }
 
 :is(.boton, .boton-pegar, .marca, .enlace-discreto, .segmento input, .calidad input):focus-visible {
   outline: 2px solid var(--acento);

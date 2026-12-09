@@ -355,7 +355,7 @@ label.etiqueta > .campo { display: block; width: 100%; margin-top: 8px; font-wei
 
 /* ------------------------------------------------------------ Acceso */
 
-.formulario-codigo {
+.acceso {
   width: 100%;
   max-width: 360px;
   padding: 20px;
@@ -364,10 +364,33 @@ label.etiqueta > .campo { display: block; width: 100%; margin-top: 8px; font-wei
 
 .etiqueta-acceso {
   display: block;
-  margin: 0 0 12px;
+  margin: 0;
   font-size: 20px;
   font-weight: 500;
 }
+
+.acceso .boton-ancho { height: 44px; }
+
+/* Línea con texto en medio entre "Entrar con Discord" y la contraseña. */
+.separador {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 16px;
+  font-size: 13px;
+  color: var(--texto-3);
+}
+
+.separador::before,
+.separador::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--linea);
+}
+
+.boton-enlace { display: flex; gap: 8px; text-decoration: none; }
+.boton-enlace svg { width: 18px; height: 18px; flex: none; fill: currentColor; }
 
 .aviso { margin: 12px 0 0; font-size: 14px; }
 .aviso-error { color: var(--error); }

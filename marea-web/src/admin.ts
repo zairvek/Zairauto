@@ -8,7 +8,7 @@ const IMAGEN_MAXIMA = 3 * 1024 * 1024;
 
 export async function apiAdmin(request: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
   const dispositivo = await dispositivoActual(request, env, ctx);
-  if (!dispositivo) return json({ error: "Necesitas la contraseña para entrar" }, 401);
+  if (!dispositivo) return json({ error: "Primero tienes que entrar" }, 401);
   if (!esAdmin(env, dispositivo)) return json({ error: "Esta cuenta no puede editar la página" }, 403);
 
   // Los cambios solo pueden venir de esta misma página.

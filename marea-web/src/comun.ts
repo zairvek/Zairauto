@@ -30,13 +30,29 @@ export async function dispositivoActual(
 }
 
 /** Solo las cuentas de Discord en ADMIN_DISCORD_IDS pueden editar la página. */
-export function esAdmin(env: Env, dispositivo: Dispositivo | null): boolean {
-  if (!dispositivo) return false;
+export function esAdminId(env: Env, discordId: string): boolean {
   const admins = String(env.ADMIN_DISCORD_IDS || "")
     .split(",")
     .map((id) => id.trim())
     .filter(Boolean);
-  return admins.includes(dispositivo.discord_id);
+  return admins.includes(discordId);
+}
+
+export function esAdmin(env: Env, dispositivo: Dispositivo | null): boolean {
+  return dispositivo ? esAdminId(env, dispositivo.discord_id) : false;
+}
+
+/** Recuerda este navegador para la cuenta de Discord. Devuelve la cookie que hay que mandar. */
+export async function crearDispositivo(request: Request, env: Env, discordId: string): Promise<string> {
+  const token = aleatorio(32);
+  const ahora = Date.now();
+  await env.DB.prepare(
+    `INSERT INTO dispositivos (token_hash, discord_id, creado, ultimo_uso, agente)
+     VALUES (?1, ?2, ?3, ?3, ?4)`,
+  )
+    .bind(await sha256(token), discordId, ahora, (request.headers.get("User-Agent") || "").slice(0, 300))
+    .run();
+  return `${COOKIE}=${token}; Path=/; Max-Age=${COOKIE_VIDA}; HttpOnly; Secure; SameSite=Lax`;
 }
 
 export function json(cuerpo: unknown, estado = 200, extra: Record<string, string> = {}): Response {

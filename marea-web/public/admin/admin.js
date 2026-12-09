@@ -21,7 +21,7 @@ async function pedir(ruta, opciones = {}) {
   }
   if (respuesta.status === 401) {
     mostrar("acceso");
-    throw new Error(datos.error || "Necesitas la contraseña para entrar");
+    throw new Error(datos.error || "Primero tienes que entrar");
   }
   if (respuesta.status === 403 && !opciones.method) {
     mostrar("sin-permiso");
